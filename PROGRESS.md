@@ -54,4 +54,47 @@ no SMC engine, risk engine, execution, backtesting, or UI.
 - ccxt 4.5.97 has **no `RateLimitError`** (use `RateLimitExceeded`); adapter
   handles this. No other 3.14 blockers found.
 
-## Phase 3 — Deterministic SMC engine: NOT STARTED
+## Phase 3 — Deterministic SMC engine: DONE
+
+**Delivered** (`src/aeigis/smc/`)
+- `config.py`: frozen `SMCConfig` with SHA-256 `config_hash` covering swing
+  lookback, OB definition, displacement threshold, mitigation rule, timeframe
+  set and all gates.
+- `swings.py` / `structure.py`: configurable-lookback swings, BOS/CHoCH,
+  trend-vs-range classification. A pivot is exposed only once its right-side
+  bars have closed; `confirmed_time` is the close of the confirming bar.
+- `liquidity.py`: premium/discount equilibrium, buy/sell-side liquidity pools,
+  fair value gaps with fill tracking.
+- `bias.py`: H4 Bullish/Bearish/Neutral (never forced), with premium/discount
+  and liquidity context and explicit reasons.
+- `order_blocks.py`: last-opposing-candle OB from the displacement leg that
+  caused a BOS/CHoCH; records origin event; lifecycle
+  FRESH -> PARTIALLY_MITIGATED -> FULLY_MITIGATED -> INVALIDATED, forward-only.
+- `setup.py`: M15 setup aligned to H4 bias, with OB bounds, freshness, FVG and
+  liquidity notes and exact timestamps/prices.
+- `confirmation.py`: M5 zone reach + rejection/reaction + optional micro-BOS,
+  setup revalidation, spread/volatility gates. A bare touch is never an entry.
+- `mtf.py`: H4 -> M15 -> M5 coordinator + conflict flags; `AnalysisBundle`.
+- `annotations.py`: structured BOS/OB/zone annotations; PNG rendering only via
+  a guarded, lazy matplotlib import (`OptionalDependencyError` when absent).
+- `serialization.py`: canonical JSON + stable hashing for determinism/golden
+  tests.
+
+**Anti-lookahead:** every entry point filters with `closed_candles(candles,
+as_of)`, dropping the live candle and any bar whose close is after `as_of`
+regardless of `is_closed`. Swings are absent until right-side bars close.
+Structure events require a close beyond an already-confirmed swing. OBs only
+form on BOS/CHoCH confirmation and their lifecycle is computed only from later
+closed candles. No clock reads, randomness, network, or I/O in the engine.
+
+**Test results (2026-12-10, Python 3.14.11)**
+- Full suite: **198 passed, 5 skipped** (OANDA live tests still require
+  credentials), including all Phase 2 tests.
+- SMC coverage: **93%** (`--cov=aeigis.smc`, branch coverage). Matplotlib
+  rendering lines remain unexercised because matplotlib is deliberately not
+  installed; the import guard is tested.
+- Golden test: hand-built fixtures + fixed config reproduce byte-identical
+  serialized `AnalysisBundle` in-process and across subprocesses.
+- Determinism/property tests use plain pytest only (no hypothesis).
+
+**Not in Phase 3:** risk, execution, backtesting, UI (unchanged scope).
