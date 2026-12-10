@@ -236,7 +236,8 @@ class CcxtAdapter:
             or (symbol.split(":")[0].split("/")[1] if "/" in symbol else "")
         )
 
-        contract_size = market.get("contractSize")
+        contract_size = _dec(market.get("contractSize")) or Decimal(1)
+        tick_size = _precision_to_tick(precision.get("price")) or Decimal("0.01")
         is_futures = bool(
             market.get("swap") or market.get("future") or market.get("option")
         )
@@ -265,9 +266,11 @@ class CcxtAdapter:
             venue=Venue.CCXT,
             base_asset=base,
             quote_asset=quote,
-            contract_size=_dec(contract_size) or Decimal(1),
-            tick_size=_precision_to_tick(precision.get("price")) or Decimal("0.01"),
-            tick_value=Decimal(str(taker)) if taker is not None else Decimal(1),
+            contract_size=contract_size,
+            tick_size=tick_size,
+            # Monetary value of one price tick for one contract, in quote
+            # currency (quote is the settlement currency for these markets).
+            tick_value=tick_size * contract_size,
             currency=quote,
             min_volume=_dec(amount_limit.get("min")),
             max_volume=_dec(amount_limit.get("max")),

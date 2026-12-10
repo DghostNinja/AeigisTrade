@@ -22,6 +22,8 @@ no SMC engine, risk engine, execution, backtesting, or UI.
   `OandaAdapter` (v20 REST: candles/pricing/instrument/summary/openTrades/
   openOrders) and `CcxtAdapter` (exchange-agnostic OHLCV/ticker/specs,
   injectable exchange for offline tests). Jittered exponential backoff retry.
+  Spec derivation verified: CCXT `tick_value = tick_size * contract_size`
+  (quote currency), OANDA `volume_step = 10**-tradeUnitsPrecision`.
 - SQLite store (`aeigis/data/store.py`): schema (symbols, candles, tickers,
   data_quality), WAL, idempotent upserts (closed-flag monotonic), query
   helpers. SQLite = source of truth.
@@ -34,7 +36,7 @@ no SMC engine, risk engine, execution, backtesting, or UI.
   `redacted()` for logging; `.env.example` + `.gitignore` (.env/.venv/*.sqlite).
 
 **Test results (2026-12-10, Python 3.14.11)**
-- `pytest tests`: **140 passed, 5 skipped** (OANDA live tests skip cleanly
+- `pytest tests`: **141 passed, 5 skipped** (OANDA live tests skip cleanly
   without `OANDA_API_TOKEN`/`OANDA_ACCOUNT_ID`).
 - Coverage: **92%** (`--cov=aeigis`, branch coverage; report in
   `coverage.xml` / terminal).

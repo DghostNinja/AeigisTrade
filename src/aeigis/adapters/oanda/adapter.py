@@ -222,6 +222,14 @@ class OandaAdapter:
         leverage = (Decimal(1) / margin_rate) if margin_rate and margin_rate > 0 else None
         min_volume = _dec(info.get("minimumTradeSize"))
         max_volume = _dec(info.get("maximumOrderUnits"))
+        # `tradeUnitsPrecision` is the number of decimal places allowed for
+        # units, so the smallest step is 10**-precision (0 -> whole units).
+        units_precision = info.get("tradeUnitsPrecision")
+        volume_step = (
+            Decimal(1).scaleb(-int(units_precision))
+            if units_precision is not None
+            else Decimal(1)
+        )
         return SymbolSpec(
             symbol=symbol,
             venue=Venue.OANDA,
@@ -233,7 +241,7 @@ class OandaAdapter:
             currency=quote,
             min_volume=min_volume,
             max_volume=max_volume,
-            volume_step=_dec(info.get("tradeUnitsPrecision")) or Decimal(1),
+            volume_step=volume_step,
             leverage=leverage,
             is_futures=False,
             specs_verified_at=now_utc(),

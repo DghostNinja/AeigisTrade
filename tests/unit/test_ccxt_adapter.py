@@ -238,6 +238,7 @@ class TestCcxtSpec:
         assert spec.quote_asset == "USDT"
         assert spec.tick_size == Decimal("0.01")
         assert spec.volume_step == Decimal("0.000001")
+        assert spec.tick_value == Decimal("0.01")  # tick_size * contract_size (1)
         assert spec.min_volume == Decimal("0.00001")
         assert spec.max_volume == Decimal("9000.0")
         assert spec.commission_per_lot == Decimal("0.001")
@@ -269,6 +270,7 @@ class TestCcxtSpec:
         assert spec.funding_interval_hours == 8
         assert spec.contract_size == Decimal(1)
         assert spec.tick_size == Decimal("0.1")
+        assert spec.tick_value == Decimal("0.1")  # tick_size * contract_size
 
     def test_decimal_places_precision_mode(self):
         adapter, fake = make_adapter()

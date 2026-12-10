@@ -220,12 +220,30 @@ class TestOandaSpec:
         assert spec.base_asset == "EUR"
         assert spec.quote_asset == "USD"
         assert spec.tick_size == Decimal("0.0001")
+        assert spec.tick_value == Decimal("0.0001")
+        assert spec.volume_step == Decimal(1)  # tradeUnitsPrecision 0 -> whole units
         assert spec.min_volume == Decimal(1)
         assert spec.max_volume == Decimal(100000000)
         assert spec.leverage == Decimal(20)  # 1 / 0.05
         assert spec.is_futures is False
         assert spec.currency == "USD"
         assert spec.specs_verified_at.tzinfo is not None
+
+    def test_fractional_units_precision_sets_step(self):
+        payload = {
+            "instrument": {
+                "name": "BTC_USD",
+                "pipLocation": -1,
+                "tradeUnitsPrecision": 2,
+                "minimumTradeSize": "0.01",
+                "maximumOrderUnits": "100",
+                "marginRate": "0.5",
+            }
+        }
+        adapter, _ = make_adapter({"/instruments/BTC_USD": payload})
+        spec = adapter.get_symbol_spec("BTC/USD")
+        assert spec.volume_step == Decimal("0.01")  # 10**-2
+        assert spec.tick_size == Decimal("0.1")
 
     def test_unknown_symbol_payload_raises(self):
         adapter, session = make_adapter({})
