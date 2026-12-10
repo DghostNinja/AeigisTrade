@@ -50,3 +50,29 @@ Source of truth for requirements: `PROJECT_SPEC.md`. Architecture: `ARCHITECTURE
   annualised (documented in the report and notes).
 - **Reports:** deterministic JSON + Markdown, no matplotlib/images and no
   hypothesis. Golden tests are plain pytest.
+
+---
+
+## D3 — 2026-12-10 — Phase 6 MCP tool and security contract
+
+**Decisions / ambiguities resolved:**
+- **SDK:** use the official Python MCP SDK, pinned to `mcp==2.3.0` /
+  `mcp-types==2.3.0`; verified import on CPython 3.14.11. A stdlib JSON-RPC
+  fallback was not needed.
+- **Thin layer:** MCP tools call `smc.mtf.analyze`, `risk.engine.evaluate`,
+  `backtest.run_backtest` and the existing adapters directly; they add no SMC,
+  risk or backtest logic. The same callable class backs the server and tests.
+- **Tool set:** only `market_data_get`, `smc_analyze`, `risk_evaluate`,
+  `backtest_run`. No approve/execute/journal/forward-test/live tools.
+- **Risk ownership:** `risk_evaluate` uses a server-owned `RiskConfig` and
+  kill switch. Its input schema omits `kill_switch`, approval flags, override
+  flags and every risk-limit field; unknown fields are rejected. A REJECTED
+  verdict is terminal for that call and cannot be turned into approval.
+- **Strategy/risk pinning:** `smc_analyze` accepts no config. `backtest_run`
+  accepts only `initial_balance` and execution-realism settings; `risk`, `smc`,
+  `kill_switch`, `reward_multiple` and `sl_buffer` are rejected.
+- **Market data:** `market_data_get` calls the existing OANDA/CCXT adapters with
+  `include_forming=False`, filters through `closed_only`, and returns a
+  freshness report. It never fabricates missing candles.
+- **Unbuilt capabilities:** journal, forward testing and live execution are
+  marked TODO in the skills and INTEGRATION.md; no results are fabricated.

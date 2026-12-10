@@ -175,3 +175,38 @@ SMC coordinator's closed-candle boundary.
   interpretation and other failure cases.
 
 **Not in Phase 5:** live execution, forward testing, UI (unchanged scope).
+
+## Phase 6 — Hermes and OpenCode integration: DONE
+
+**Delivered** (`src/aeigis/mcp/`)
+- Pinned official MCP Python SDK `mcp==2.3.0` + `mcp-types==2.3.0`; verified
+  import on CPython 3.14.11. Runnable stdio entry point: `python -m aeigis.mcp`
+  (or console script `aeigis-mcp`).
+- Tool contract (`tools.py`) is a thin callable layer over the *unchanged*
+  Phase 2–5 engines: `market_data_get` (closed candles + freshness),
+  `smc_analyze` (`smc.mtf.analyze` bundle), `risk_evaluate`
+  (`risk.engine.evaluate` decision), `backtest_run`
+  (`backtest.run_backtest` + metrics/report). No engine logic is re-implemented.
+- Validated input schemas (`schemas.py`) with `extra="forbid"`. The risk tool
+  has no fields for risk limits, kill switch, approval or verdict overrides.
+- No-bypass controls: `risk_evaluate` is the sole approval authority; the kill
+  switch is server-owned via `AEIGIS_KILL_SWITCH`; a REJECTED verdict cannot be
+  flipped by any parameter; `smc_analyze`/`backtest_run` pin strategy/risk
+  config and reject risk/strategy overrides.
+- Nine Hermes skills under `hermes-skills/<name>/SKILL.md` with valid
+  frontmatter; unbuilt journal/forward-test/live capabilities marked TODO with
+  no fabrication.
+- `INTEGRATION.md`: OpenCode/Hermes stdio config snippet, environment, tool
+  contract, security invariants, skill install notes and example payloads.
+
+**Test results (2026-12-10, Python 3.14.11)**
+- Full suite: **375 passed, 5 skipped** (OANDA live tests still need creds).
+- MCP package coverage: **91%** line/branch (the `__main__` entry point is
+  exercised by the subprocess smoke test, which coverage does not trace).
+- Overall repo coverage: **91%**.
+- New tests: tool-contract happy/error paths against real engines; subprocess
+  stdio list/call smoke test; no-bypass/security tests; skill frontmatter and
+  TODO validation.
+- matplotlib and hypothesis remain unnecessary.
+
+**Not in Phase 6:** live execution, forward testing, journal/Notion, UI.

@@ -1,3 +1,3 @@
-"""Aeigis trading system — Phase 5: historical backtesting engine."""
+"""Aeigis trading system — Phase 6: MCP integration layer."""
 
-__version__ = "0.5.0"
+__version__ = "0.6.0"
