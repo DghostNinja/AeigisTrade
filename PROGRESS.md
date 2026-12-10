@@ -210,3 +210,55 @@ SMC coordinator's closed-candle boundary.
 - matplotlib and hypothesis remain unnecessary.
 
 **Not in Phase 6:** live execution, forward testing, journal/Notion, UI.
+
+## Phase 9 — Credential-independent P0 hardening (branch `phase9/p0-state-alerts-audit`)
+
+### P0-4 / P0-5 / P0-6: durable risk state, alerts, journal audit — DONE
+
+- `riskstate/`: SQLite `risk_state`, open-position snapshot, session counters,
+  append-only one-way kill switch, and server-hydrated `RiskRequest` inputs.
+- `notify/`: typed alerts and pluggable channels; alerts can never be execution
+  confirmations (frozen `is_execution_confirmation=False`).
+- `journal/`: SQLite journal/decision trace and append-only hash-chained audit;
+  optional Notion sync is non-blocking.
+- Tests: `tests/unit/test_riskstate.py`, `test_notify.py`, `test_journal.py`.
+
+### P0-2: human authorization + LIVE mode + per-trade approval — DONE (credential-free)
+
+- `modes/`: explicit `RESEARCH` / `PAPER` / `LIVE` modes. `LIVE` is off by
+  default and requires both `ModeConfig(live_enabled=True)` and a recorded
+  human authorization. Transitions persist to `riskstate.mode_events` and the
+  journal hash-chained audit.
+- `approval/`: risk-approved proposals enter `PENDING_APPROVAL`; a human must
+  approve or reject with actor + timestamp. Risk-rejected proposals are stored
+  as `RISK_REJECTED` and can never be approved. No auto-approval path exists.
+  Approval/rejection is idempotent and emits `APPROVAL_REQUIRED` /
+  `TRADE_APPROVED` / `TRADE_REJECTED` alerts.
+- Execution is only reachable from `APPROVED` (`assert_executable`); LIVE order
+  submission additionally requires a persisted LIVE mode and a reconciled
+  broker state.
+- Tests: `tests/unit/test_modes.py`, `test_approval.py`.
+
+### P0-3: order idempotency, duplicate prevention, reconciliation — DONE (credential-free)
+
+- `execution/`: deterministic client-order ids, SQLite `orders` / `order_fills`
+  / append-only `order_events` and `reconciliations`; states
+  `NEW`/`SUBMITTED`/`PARTIAL`/`FILLED`/`REJECTED`/`CANCELED`.
+- Abstract `ExecutionPort` / `BrokerPort`; configurable deterministic
+  `FakeBroker` simulates rejects, partial fills, delays, and network faults
+  before/after acceptance. No network or credentials are used.
+- Duplicate submit returns the existing order and never calls the broker twice.
+  Ambiguous network failures stay `SUBMITTED` and `recover_in_flight()` adopts
+  broker state or safely resubmits the same client id.
+- Reconciliation compares local open orders and positions to a broker snapshot,
+  reports drift, records history, and refuses execution on unreconciled state.
+- Tests: `tests/unit/test_execution.py`, `test_reconciliation.py`, including
+  restart-mid-flight and duplicate-submit audits.
+
+**Test results (branch commit):** full suite **519 passed, 5 skipped** (skips are
+live OANDA tests with no credentials). Overall coverage **92%**; new
+modes/approval/execution packages ≈ **88%** combined.
+
+**Not done:** P0-1 real execution/broker adapter (needs demo credentials), and
+P0-7 drills against a real broker. The FakeBroker proves the execution-path
+logic only.

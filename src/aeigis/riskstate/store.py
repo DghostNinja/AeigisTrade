@@ -121,8 +121,35 @@ BEGIN
     SELECT RAISE(ABORT, 'kill_switch_events is append-only');
 END;
 
+CREATE TABLE IF NOT EXISTS mode_events (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    state_key TEXT NOT NULL,
+    occurred_at TEXT NOT NULL,
+    actor TEXT NOT NULL,
+    reason TEXT NOT NULL,
+    from_mode TEXT NOT NULL,
+    to_mode TEXT NOT NULL,
+    human_authorized INTEGER NOT NULL DEFAULT 0,
+    config_reference TEXT NOT NULL DEFAULT '',
+    payload_json TEXT NOT NULL DEFAULT '{}'
+);
+
+CREATE TRIGGER IF NOT EXISTS trg_mode_events_no_update
+BEFORE UPDATE ON mode_events
+BEGIN
+    SELECT RAISE(ABORT, 'mode_events is append-only');
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_mode_events_no_delete
+BEFORE DELETE ON mode_events
+BEGIN
+    SELECT RAISE(ABORT, 'mode_events is append-only');
+END;
+
 CREATE INDEX IF NOT EXISTS idx_risk_positions_state
     ON risk_open_positions (state_key);
+CREATE INDEX IF NOT EXISTS idx_mode_events_state
+    ON mode_events (state_key, id);
 """
 
 
@@ -539,6 +566,93 @@ class RiskStateStore:
             losses=int(row["losses"]),
             updated_at=row["updated_at"],
         )
+
+    # --------------------------------------------------------- operating mode
+    @staticmethod
+    def _mode_event_row(row: sqlite3.Row) -> dict[str, Any]:
+        import json
+
+        return {
+            "id": int(row["id"]),
+            "state_key": row["state_key"],
+            "occurred_at": row["occurred_at"],
+            "actor": row["actor"],
+            "reason": row["reason"],
+            "from_mode": row["from_mode"],
+            "to_mode": row["to_mode"],
+            "human_authorized": bool(row["human_authorized"]),
+            "config_reference": row["config_reference"],
+            "payload": json.loads(row["payload_json"]),
+        }
+
+    def append_mode_event(
+        self,
+        *,
+        state_key: str,
+        occurred_at: datetime,
+        actor: str,
+        reason: str,
+        from_mode: str,
+        to_mode: str,
+        human_authorized: bool = False,
+        config_reference: str = "",
+        payload: Optional[dict[str, Any]] = None,
+    ) -> dict[str, Any]:
+        """Append one immutable operating-mode transition / authorization event."""
+        import json
+
+        actor_text = str(actor).strip()
+        reason_text = str(reason).strip()
+        if not actor_text or not reason_text:
+            raise ValueError("mode event actor and reason must not be empty")
+        cursor = self._conn.execute(
+            """
+            INSERT INTO mode_events (
+                state_key, occurred_at, actor, reason, from_mode, to_mode,
+                human_authorized, config_reference, payload_json
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                state_key,
+                _dt(occurred_at),
+                actor_text,
+                reason_text,
+                str(from_mode),
+                str(to_mode),
+                1 if human_authorized else 0,
+                str(config_reference),
+                json.dumps(payload or {}, sort_keys=True, default=str),
+            ),
+        )
+        self._conn.commit()
+        row = self._conn.execute(
+            "SELECT * FROM mode_events WHERE id = ?", (cursor.lastrowid,)
+        ).fetchone()
+        assert row is not None
+        return self._mode_event_row(row)
+
+    def mode_event_rows(self, state_key: Optional[str] = None) -> list[dict[str, Any]]:
+        if state_key is None:
+            rows = self._conn.execute(
+                "SELECT * FROM mode_events ORDER BY id"
+            ).fetchall()
+        else:
+            rows = self._conn.execute(
+                "SELECT * FROM mode_events WHERE state_key = ? ORDER BY id",
+                (state_key,),
+            ).fetchall()
+        return [self._mode_event_row(row) for row in rows]
+
+    def last_mode_event_row(self, state_key: str) -> Optional[dict[str, Any]]:
+        row = self._conn.execute(
+            "SELECT * FROM mode_events WHERE state_key = ? ORDER BY id DESC LIMIT 1",
+            (state_key,),
+        ).fetchone()
+        return None if row is None else self._mode_event_row(row)
+
+    def current_mode(self, state_key: str, default: str = "RESEARCH") -> str:
+        event = self.last_mode_event_row(state_key)
+        return default if event is None else str(event["to_mode"])
 
     # ----------------------------------------------------------- kill switch
     def _last_kill_event(self) -> Optional[KillSwitchEvent]:
