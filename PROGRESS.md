@@ -132,3 +132,46 @@ closed candles. No clock reads, randomness, network, or I/O in the engine.
   matplotlib required.
 
 **Not in Phase 4:** execution, backtesting, UI (unchanged scope).
+
+## Phase 5 — Backtesting: DONE
+
+**Delivered** (`src/aeigis/backtest/`)
+- `engine.py`: chronological M5-close loop that calls the *production*
+  `smc.mtf.analyze` (closed-candle gate) and *production* `risk.evaluate`;
+  execution is simulated only for approved proposals. Multi-symbol account
+  state (balance/equity/floating P&L) and concurrency/exposure limits are fed
+  to the risk engine at every proposal.
+- `execution.py`: deterministic fill model — half-spread + one-sided slippage
+  on every fill, per-lot per-side commission, SL/TP intrabar high/low
+  resolution, configurable SL/TP tie-break (default `SL_FIRST`), worse gap
+  fills through stops (no gap credit through targets), optional partial fills.
+- `proposals.py`: maps confirmed SMC setups to entry/SL/TP (M15 order block,
+  configurable reward multiple); no SMC logic duplicated.
+- `market.py`: immutable validated H4/M15/M5 dataset (closed candles only,
+  ordered, deduplicated), slicing and merging.
+- `splits.py`: chronological train/validation/test split, rolling walk-forward
+  windows, deterministic parameter-sensitivity runner (selection on train or
+  validation only; test is evaluation-only).
+- `metrics.py`: total trades, win rate, profit factor, net P&L, max drawdown,
+  avg R, expectancy, avg win/loss, consecutive wins/losses, recovery factor,
+  per-trade Sharpe/Sortino, cost totals, and breakdowns by symbol/timeframe/
+  session/regime/side plus a long-only buy-and-hold baseline.
+- `regime.py`: coarse UTC session tags and H4-trend regime tags.
+- `report.py`: deterministic JSON + Markdown with engine/code/git version,
+  config/SMC/risk hashes, data period and dataset reference. No images.
+
+**Anti-lookahead:** tests truncate future candles and inject extreme future
+prices; decisions up to the cutoff are identical. The engine only uses the
+SMC coordinator's closed-candle boundary.
+
+**Test results (2026-12-10, Python 3.14.11)**
+- Full suite: **345 passed, 5 skipped** (OANDA live tests still need creds).
+- Backtest package coverage: **88%** branch coverage.
+- Hand-computed fixtures cover win, loss, SL, TP, costs, gap fills,
+  risk-rejection (no fill), concurrency limits, partial fills, split/walk-
+  forward boundaries, metric math, determinism and a golden report hash.
+- `BACKTEST_NOTES.md` documents fill assumptions, splits without warm-up,
+  missing funding/swap/latency, forced end-of-data liquidation, metric
+  interpretation and other failure cases.
+
+**Not in Phase 5:** live execution, forward testing, UI (unchanged scope).

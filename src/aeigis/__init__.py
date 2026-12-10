@@ -1,3 +1,3 @@
-"""Aeigis trading system — Phase 2: market data infrastructure."""
+"""Aeigis trading system — Phase 5: historical backtesting engine."""
 
-__version__ = "0.2.0"
+__version__ = "0.5.0"
