@@ -122,3 +122,45 @@ them silently.
 **Closed-candle discipline:** Deriv does not flag the forming candle, so the
 adapter computes `is_closed = open_time + timeframe <= now`; `include_forming`
 filters the live bar and downstream engines still receive closed candles only.
+
+---
+
+## D5 — 2026-12-10 — Read-only Deriv paper session over the production pipeline
+
+**Decision:** Run PAPER mode directly against Deriv's public market data with
+the existing deterministic pipeline (`smc.mtf.analyze` -> risk engine ->
+forward simulated fills). The live wrapper is the only I/O layer; it fetches
+closed candles, never constructs an execution broker, and never calls an order
+method. The deterministic core and Phase 5/7 planning semantics are unchanged.
+
+**Implementation choices:**
+- **Deep history:** `forward.live` pages backwards with `end` because Deriv caps
+  a single response at roughly 2,000 points. Pages are de-duplicated and the
+  partial first bar at a page boundary is dropped when it is not aligned to the
+  timeframe. No bar is shifted, interpolated or fabricated.
+- **Common window:** multi-symbol sessions are trimmed to the intersection of
+  the fetched M5 windows. H4/M15 bars before that window are retained only as
+  warm-up; bars closing after the end are discarded (no future data).
+- **Costs:** the live bid/ask spread is sampled once per symbol at fetch time;
+  slippage is a small fixed per-side assumption; explicit commission is zero
+  because Deriv options embed cost in the quoted spread. This is a bounded
+  approximation, not a historical spread model.
+- **Paper volume normalization:** Deriv reports a minimum *stake* of one
+  account-currency unit, but simulated fills are price-unit based
+  (`tick_value / tick_size == 1`). The paper session sets the simulated minimum
+  volume to the venue volume step (0.01) so sized fills are executable. This
+  override is simulation-only and never changes the real adapter constraints.
+- **Volume:** Deriv candles carry `volume=0`. The SMC, risk and validation paths
+  never read volume; per-candle validation treats zero volume as non-negative.
+  Expected FX weekend/closure gaps are reported, not filled.
+- **Comparison:** the same dataset/config is replayed by the production
+  backtester. An exact match is a **path-consistency check**, not independent
+  out-of-sample evidence and not proof of profitability.
+- **Guard:** tests assert the live paper runner touches only
+  `get_symbol_spec` / `get_candles` / `get_ticker` and that offline adapters with
+  execution traps are never called.
+
+**Observed limitation:** the production `size_increase_after_losses` guard
+compares raw volumes across different symbols. In a multi-symbol session this
+can reject a valid setup on another instrument. It is recorded as a missed
+opportunity and reported rather than hidden.

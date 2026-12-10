@@ -30,9 +30,12 @@ from aeigis.forward.live import (
     LiveCycleResult,
     LiveDataConfig,
     LivePaperRunner,
+    LiveSessionResult,
     build_adapter,
+    fetch_dataset,
     fetch_symbol_data,
     run_live_paper_cycle,
+    run_live_paper_session,
 )
 from aeigis.forward.models import (
     DecisionRecord,
@@ -61,6 +64,7 @@ __all__ = [
     "LiveCycleResult",
     "LiveDataConfig",
     "LivePaperRunner",
+    "LiveSessionResult",
     "MissedRecord",
     "PaperEngine",
     "PerformanceSnapshot",
@@ -68,7 +72,9 @@ __all__ = [
     "build_adapter",
     "compare_forward_to_backtest",
     "detect_behavior_change",
+    "fetch_dataset",
     "fetch_symbol_data",
     "run_live_paper_cycle",
+    "run_live_paper_session",
     "run_paper_session",
 ]

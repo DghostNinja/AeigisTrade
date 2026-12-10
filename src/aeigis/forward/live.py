@@ -13,8 +13,9 @@ from __future__ import annotations
 
 import time
 from dataclasses import dataclass
-from datetime import datetime
-from typing import Callable, Optional
+from datetime import datetime, timedelta
+from decimal import Decimal
+from typing import Callable, Optional, Sequence
 
 from aeigis.adapters.ccxt import CcxtAdapter
 from aeigis.adapters.deriv import DerivAdapter
@@ -24,7 +25,11 @@ from aeigis.backtest.config import BacktestConfig
 from aeigis.backtest.market import MarketDataset, SymbolData
 from aeigis.config.settings import Settings, load_settings
 from aeigis.contracts.enums import Timeframe, Venue
-from aeigis.forward.engine import ForwardSymbol, PaperEngine
+from aeigis.forward.engine import (
+    ForwardSymbol,
+    PaperEngine,
+    run_paper_session,
+)
 from aeigis.forward.models import ForwardResult, PerformanceSnapshot
 from aeigis.forward.store import ForwardLog
 
@@ -44,10 +49,24 @@ class LiveDataConfig:
     h4_count: int = H4_COUNT
     m15_count: int = M15_COUNT
     m5_count: int = M5_COUNT
+    page_size: int = 1400
+    # Simulation-only minimum volume. Deriv exposes a minimum *stake* of one
+    # account-currency unit, but the paper fill model sizes in price units
+    # (``tick_value / tick_size == 1``). Setting this to the venue volume step
+    # keeps simulated unit-based fills executable without changing the venue
+    # adapter's real-order constraints.
+    paper_min_volume: Optional[Decimal] = None
 
 
 @dataclass(frozen=True)
 class LiveCycleResult:
+    dataset: MarketDataset
+    result: ForwardResult
+    snapshot: PerformanceSnapshot
+
+
+@dataclass(frozen=True)
+class LiveSessionResult:
     dataset: MarketDataset
     result: ForwardResult
     snapshot: PerformanceSnapshot
@@ -97,6 +116,77 @@ def build_adapter(
     raise AdapterNotConfigured(f"unsupported live venue for paper mode: {venue}")
 
 
+def _clean_series(
+    candles: Sequence, timeframe: Timeframe
+) -> tuple:
+    """Drop forming/unaligned/duplicate bars, keep the newest per open_time."""
+    bucket: dict[datetime, object] = {}
+    for candle in candles:
+        if not candle.is_closed or candle.timeframe is not timeframe:
+            continue
+        if int(candle.open_time.timestamp()) % timeframe.seconds != 0:
+            # Page boundaries can return a partial first candle. Dropping it is
+            # the only correct choice: never shift or fabricate a bar.
+            continue
+        bucket[candle.open_time] = candle
+    return tuple(bucket[key] for key in sorted(bucket))
+
+
+def _fetch_history(
+    adapter,
+    symbol: str,
+    timeframe: Timeframe,
+    count: int,
+    *,
+    page_size: int,
+    max_pages: int = 60,
+) -> tuple:
+    """Fetch ``count`` closed candles, paging backwards when needed.
+
+    Deriv caps a single response at roughly 2,000 points, so a request for a
+    deeper window must walk backwards with ``end``. Each page is de-duplicated
+    and cleaned; the newest ``count`` aligned bars are returned. Nothing is
+    interpolated or fabricated.
+    """
+    count = max(1, int(count))
+    page_size = max(1, min(int(page_size), count))
+    if count <= page_size:
+        raw = adapter.get_candles(
+            symbol, timeframe, count=count, include_forming=False
+        )
+        return _clean_series(raw, timeframe)[-count:]
+
+    collected: dict[datetime, object] = {}
+    end: Optional[datetime] = None
+    for _ in range(max_pages):
+        try:
+            page = adapter.get_candles(
+                symbol,
+                timeframe,
+                count=page_size,
+                end=end,
+                include_forming=False,
+            )
+        except DataUnavailableError:
+            break
+        if not page:
+            break
+        cleaned = _clean_series(page, timeframe)
+        added = 0
+        for candle in cleaned:
+            if candle.open_time not in collected:
+                collected[candle.open_time] = candle
+                added += 1
+        if added == 0:
+            break
+        oldest = min(candle.open_time for candle in page)
+        end = oldest - timedelta(seconds=1)
+        if len(collected) >= count:
+            break
+    ordered = [collected[key] for key in sorted(collected)]
+    return tuple(ordered[-count:])
+
+
 def fetch_symbol_data(
     adapter,
     data_config: LiveDataConfig,
@@ -104,14 +194,30 @@ def fetch_symbol_data(
     """Fetch recent closed H4/M15/M5 candles plus a verified symbol spec."""
     symbol = data_config.symbol
     spec = adapter.get_symbol_spec(symbol)
-    h4 = adapter.get_candles(
-        symbol, Timeframe.H4, count=data_config.h4_count, include_forming=False
+    if data_config.paper_min_volume is not None:
+        spec = spec.model_copy(
+            update={"min_volume": Decimal(str(data_config.paper_min_volume))}
+        )
+    h4 = _fetch_history(
+        adapter,
+        symbol,
+        Timeframe.H4,
+        data_config.h4_count,
+        page_size=data_config.page_size,
     )
-    m15 = adapter.get_candles(
-        symbol, Timeframe.M15, count=data_config.m15_count, include_forming=False
+    m15 = _fetch_history(
+        adapter,
+        symbol,
+        Timeframe.M15,
+        data_config.m15_count,
+        page_size=data_config.page_size,
     )
-    m5 = adapter.get_candles(
-        symbol, Timeframe.M5, count=data_config.m5_count, include_forming=False
+    m5 = _fetch_history(
+        adapter,
+        symbol,
+        Timeframe.M5,
+        data_config.m5_count,
+        page_size=data_config.page_size,
     )
     spread = None
     try:
@@ -124,11 +230,54 @@ def fetch_symbol_data(
         symbol=symbol,
         venue=adapter.venue,
         spec=spec,
-        h4=tuple(h4),
-        m15=tuple(m15),
-        m5=tuple(m5),
+        h4=h4,
+        m15=m15,
+        m5=m5,
         spread=spread,
         commission_per_lot=spec.commission_per_lot,
+    )
+
+
+def fetch_dataset(
+    adapter,
+    data_configs: Sequence[LiveDataConfig],
+    *,
+    dataset_ref: Optional[str] = None,
+) -> MarketDataset:
+    """Fetch a multi-symbol closed-candle dataset from one market-data adapter."""
+    configs = tuple(data_configs)
+    if not configs:
+        raise ValueError("at least one LiveDataConfig is required")
+    items = tuple(fetch_symbol_data(adapter, config) for config in configs)
+    ref = dataset_ref or (
+        f"live:{adapter.venue.value}:"
+        + ",".join(sorted(item.symbol for item in items))
+    )
+    return MarketDataset(items, dataset_ref=ref)
+
+
+def run_live_paper_session(
+    adapter,
+    data_configs: Sequence[LiveDataConfig],
+    config: Optional[BacktestConfig] = None,
+    *,
+    session_id: Optional[str] = None,
+    log: Optional[ForwardLog] = None,
+    dataset_ref: Optional[str] = None,
+) -> LiveSessionResult:
+    """Fetch live closed candles then replay them through the paper engine.
+
+    Read-only: the adapter is only asked for specs, closed candles and tickers.
+    All analysis/risk/fill decisions stay inside the deterministic
+    ``run_paper_session`` core.
+    """
+    cfg = config or BacktestConfig()
+    dataset = fetch_dataset(adapter, data_configs, dataset_ref=dataset_ref)
+    result = run_paper_session(
+        dataset, cfg, session_id=session_id, log=log
+    )
+    return LiveSessionResult(
+        dataset=dataset, result=result, snapshot=result.snapshot
     )
 
 

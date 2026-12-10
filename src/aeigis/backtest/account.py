@@ -139,9 +139,17 @@ def build_risk_request(
     positions: list[Position] = []
     exposure = ZERO
     for symbol in sorted(open_trades):
-        mark = last_price[symbol]
+        trades = open_trades[symbol]
+        if not trades:
+            continue
+        # A symbol can have open trades before its first mark is available when
+        # multi-symbol series start at different times. Fall back to the trade's
+        # own entry price so risk evaluation never crashes on a missing mark.
+        mark = last_price.get(symbol)
+        if mark is None:
+            mark = trades[0].entry_price
         symbol_model = execs[symbol]
-        for trade in open_trades[symbol]:
+        for trade in trades:
             positions.append(position_from(trade, mark, symbol_model))
             exposure += (
                 trade.volume * symbol_model.spec.contract_size * mark
