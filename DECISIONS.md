@@ -76,3 +76,49 @@ Source of truth for requirements: `PROJECT_SPEC.md`. Architecture: `ARCHITECTURE
   freshness report. It never fabricates missing candles.
 - **Unbuilt capabilities:** journal, forward testing and live execution are
   marked TODO in the skills and INTEGRATION.md; no results are fabricated.
+
+---
+
+## D4 — 2026-12-10 — Deriv new API supersedes OANDA for the first real adapter
+
+**Decision:** Implement the first real broker adapter against the **new Deriv
+API** (`https://api.derivws.com`) and mark the OANDA v20 adapter as
+**superseded for new work** (kept for legacy reads/tests). The old classic
+WebSocket endpoint `wss://ws.derivws.com/websockets/v3` is **down** (HTTP 520
+for every app id) and must not be used.
+
+**Verified discovery (live, demo):**
+- REST is used for account setup and auth: `GET /trading/v1/options/accounts`
+  and `POST /trading/v1/options/accounts/{accountId}/otp`. Auth headers are
+  `Authorization: Bearer <DERIV_API_TOKEN>` and `Deriv-App-ID:
+  <DERIV_APP_ID>`.
+- Market data is **WebSocket-only**: `ticks_history` with `style=candles` +
+  `granularity` gives OHLC for forex (`frxEURUSD`) and crypto (`cryBTCUSD`);
+  `ticks` gives bid/ask/quote. Candles carry no volume, so `volume=0.0`.
+- Trading is **WebSocket-only** on the OTP-authenticated demo/real socket:
+  `proposal` -> `buy` (contract id) -> `portfolio` / `proposal_open_contract`
+  -> `cancel` or `sell`. Proposal ids are session-scoped, so proposal+buy run
+  on one socket. Deriv trades options contracts (CALL/PUT for forex;
+  MULTUP/MULTDOWN for crypto), not spot lots.
+- Public market data needs no auth and requires no OTP.
+
+**Mapping:** LONG/SHORT -> CALL/PUT (forex) or MULTUP/MULTDOWN (crypto);
+order `volume` is the contract **stake** in account currency. A contract that
+opens is `SUBMITTED` (not terminal) so it can be closed; `cancel` tries the
+native cancel and falls back to a market `sell` for non-cancellable contracts.
+
+**Safety:** `DERIV_DEMO=true` by default. Demo mode resolves only
+`account_type == "demo"` accounts. Execution on a real account requires both
+`demo=False` and `allow_live=True`; drill tests additionally require
+`DERIV_EXECUTION_DRILLS=true` and never run by default. Tokens and OTP URLs
+are never logged or included in exceptions/`repr`.
+
+**Known limits:** Deriv `buy` has no client-order-id field, so idempotency is
+guaranteed in-process (and by the local order store) but cannot be recovered by
+the venue after a process restart. Price-based SL/TP is not mapped by options
+contracts, so `DerivBroker.submit` refuses such requests rather than dropping
+them silently.
+
+**Closed-candle discipline:** Deriv does not flag the forming candle, so the
+adapter computes `is_closed = open_time + timeframe <= now`; `include_forming`
+filters the live bar and downstream engines still receive closed candles only.

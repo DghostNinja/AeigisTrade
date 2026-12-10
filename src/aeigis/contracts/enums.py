@@ -11,6 +11,7 @@ class Venue(str, Enum):
     MT5 = "MT5"
     OANDA = "OANDA"
     CCXT = "CCXT"
+    DERIV = "DERIV"
 
 
 class Timeframe(str, Enum):

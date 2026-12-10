@@ -440,6 +440,23 @@ def build_default_adapter_factory(settings: Any) -> AdapterFactory:
                 timeout_ms=int(settings.http_timeout_seconds * 1000),
                 max_retries=settings.max_retries,
             )
+        if venue is Venue.DERIV:
+            from aeigis.adapters.deriv.adapter import DerivAdapter
+
+            if not settings.deriv_configured:
+                raise ToolPolicyError(
+                    "Deriv is not configured (DERIV_API_TOKEN/DERIV_APP_ID)"
+                )
+            return DerivAdapter(
+                settings.deriv_api_token,
+                settings.deriv_app_id,
+                account_id=settings.deriv_account_id,
+                demo=settings.deriv_demo,
+                rest_url=settings.deriv_rest_url,
+                public_ws_url=settings.deriv_public_ws_url,
+                timeout=settings.http_timeout_seconds,
+                max_retries=settings.max_retries,
+            )
         raise ToolPolicyError(f"no market data adapter for venue {venue.value}")
 
     return factory

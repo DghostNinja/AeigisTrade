@@ -1,1 +1,1 @@
-"""Market connectivity adapters (OANDA, CCXT; MT5 deferred per D1)."""
+"""Market connectivity adapters (Deriv, OANDA, CCXT; MT5 deferred per D1/D4)."""

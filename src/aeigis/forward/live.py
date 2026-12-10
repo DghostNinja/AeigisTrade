@@ -17,6 +17,7 @@ from datetime import datetime
 from typing import Callable, Optional
 
 from aeigis.adapters.ccxt import CcxtAdapter
+from aeigis.adapters.deriv import DerivAdapter
 from aeigis.adapters.errors import DataUnavailableError, VenueRequestError
 from aeigis.adapters.oanda import OandaAdapter
 from aeigis.backtest.config import BacktestConfig
@@ -75,6 +76,21 @@ def build_adapter(
             cfg.oanda_api_token or "",
             cfg.oanda_account_id or "",
             api_url=cfg.oanda_api_url,
+            timeout=cfg.http_timeout_seconds,
+            max_retries=cfg.max_retries,
+        )
+    if venue is Venue.DERIV:
+        if not cfg.deriv_configured:
+            raise AdapterNotConfigured(
+                "DERIV_API_TOKEN/DERIV_APP_ID not set; skipping Deriv paper data"
+            )
+        return DerivAdapter(
+            cfg.deriv_api_token or "",
+            cfg.deriv_app_id or "",
+            account_id=cfg.deriv_account_id,
+            demo=cfg.deriv_demo,
+            rest_url=cfg.deriv_rest_url,
+            public_ws_url=cfg.deriv_public_ws_url,
             timeout=cfg.http_timeout_seconds,
             max_retries=cfg.max_retries,
         )

@@ -262,3 +262,30 @@ modes/approval/execution packages ≈ **88%** combined.
 **Not done:** P0-1 real execution/broker adapter (needs demo credentials), and
 P0-7 drills against a real broker. The FakeBroker proves the execution-path
 logic only.
+
+---
+
+## Phase 9 — P0-1 Deriv broker adapter (branch `phase9/p0-deriv-adapter`)
+
+### D4: first real adapter against the NEW Deriv API — DONE (demo-verified)
+
+- Replaced the dead classic endpoint with the new API
+  (`https://api.derivws.com` + OTP-authenticated WebSockets).
+- `adapters/deriv/`: `DerivAdapter` (forex + crypto candles, ticker, symbol
+  specs, account/positions) and `DerivBroker` (`submit` / `cancel` / `status`
+  / `fills` / `snapshot`) implementing `ExecutionPort` / `BrokerPort`.
+- Demo account discovery via `GET /trading/v1/options/accounts`; OTP via
+  `POST .../accounts/{id}/otp`; trading via `proposal` -> `buy` ->
+  `proposal_open_contract` / `portfolio` -> `cancel` or `sell`.
+- Credentials load from `DERIV_API_TOKEN` / `DERIV_APP_ID`; token and OTP URLs
+  never appear in logs, reprs or exception messages. Demo-only by default.
+- Read-only live verification: 5/5 Deriv integration tests pass (accounts,
+  forex candles, crypto candles, tickers, specs).
+- Execution drills are opt-in (`DERIV_EXECUTION_DRILLS=true`, demo only) and
+  submit+cancel the minimum crypto multiplier stake then reconcile.
+
+**Limitations:** Deriv trades options contracts, not spot lots; order volume is
+the contract stake and price-based SL/TP is refused rather than silently
+dropped. Cross-restart idempotency cannot be matched by a venue client id
+(Deriv `buy` has none), so recovery is in-process only. Forex CALL/PUT trading
+is unavailable outside venue hours; crypto MULTUP/MULTDOWN is available.

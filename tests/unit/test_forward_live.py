@@ -96,6 +96,11 @@ def test_build_adapter_requires_oanda_credentials() -> None:
         build_adapter(Venue.OANDA, Settings())
 
 
+def test_build_adapter_requires_deriv_credentials() -> None:
+    with pytest.raises(AdapterNotConfigured):
+        build_adapter(Venue.DERIV, Settings())
+
+
 def test_build_adapter_constructs_configured_adapters() -> None:
     oanda = build_adapter(
         Venue.OANDA,
@@ -104,6 +109,11 @@ def test_build_adapter_constructs_configured_adapters() -> None:
     assert oanda.venue is Venue.OANDA
     ccxt = build_adapter(Venue.CCXT, Settings(ccxt_exchange="binance"))
     assert isinstance(ccxt, CcxtAdapter)
+    deriv = build_adapter(
+        Venue.DERIV,
+        Settings(deriv_api_token="token", deriv_app_id="app"),
+    )
+    assert deriv.venue is Venue.DERIV
 
 
 def test_fetch_symbol_data_uses_closed_candles_and_spec() -> None:

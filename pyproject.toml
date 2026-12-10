@@ -36,7 +36,8 @@ where = ["src"]
 testpaths = ["tests"]
 markers = [
     "integration: requires outbound network access",
-    "oanda: requires OANDA_API_TOKEN (skipped when unset)",
+    "oanda: legacy OANDA tests (superseded by Deriv in D4)",
+    "deriv: requires DERIV_API_TOKEN/DERIV_APP_ID (skipped when unset)",
 ]
 addopts = "-ra"
 

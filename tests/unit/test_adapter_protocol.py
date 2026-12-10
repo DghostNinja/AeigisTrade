@@ -29,3 +29,34 @@ def test_venue_property_exposed():
     ccxt_adapter = CcxtAdapter("fakeex", exchange=object.__new__(type("X", (), {"id": "x"})))
     assert oanda.venue is Venue.OANDA
     assert ccxt_adapter.venue is Venue.CCXT
+
+
+def test_deriv_adapter_satisfies_market_and_account_protocols():
+    from aeigis.adapters.deriv import DerivAdapter
+    from aeigis.contracts.enums import Venue
+    from tests.unit.test_deriv_adapter import APP, TOKEN, FakeRest, FakeTransport
+
+    adapter = DerivAdapter(
+        TOKEN,
+        APP,
+        rest_client=FakeRest(),  # type: ignore[arg-type]
+        transport=FakeTransport(),  # type: ignore[arg-type]
+    )
+    assert isinstance(adapter, MarketDataAdapter)
+    assert isinstance(adapter, AccountDataAdapter)
+    assert adapter.venue is Venue.DERIV
+
+
+def test_deriv_broker_satisfies_execution_and_broker_ports():
+    from aeigis.adapters.deriv import DerivBroker
+    from aeigis.execution.ports import BrokerPort, ExecutionPort
+    from tests.unit.test_deriv_adapter import APP, TOKEN, FakeRest, FakeTransport
+
+    broker = DerivBroker(
+        TOKEN,
+        APP,
+        rest_client=FakeRest(),  # type: ignore[arg-type]
+        transport=FakeTransport(),  # type: ignore[arg-type]
+    )
+    assert isinstance(broker, ExecutionPort)
+    assert isinstance(broker, BrokerPort)
