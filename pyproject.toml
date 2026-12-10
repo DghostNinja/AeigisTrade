@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "aeigis"
-version = "0.3.0"
-description = "AI-powered multi-market SMC trading system - Phase 3 deterministic SMC engine"
+version = "0.4.0"
+description = "AI-powered multi-market SMC trading system - Phase 4 independent risk engine"
 readme = "PROJECT_SPEC.md"
 requires-python = ">=3.14"
 dependencies = [

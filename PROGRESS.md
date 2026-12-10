@@ -98,3 +98,37 @@ closed candles. No clock reads, randomness, network, or I/O in the engine.
 - Determinism/property tests use plain pytest only (no hypothesis).
 
 **Not in Phase 3:** risk, execution, backtesting, UI (unchanged scope).
+
+## Phase 4 — Independent risk engine: DONE
+
+**Delivered** (`src/aeigis/risk/`)
+- `config.py`: frozen, SHA-256 `config_hash`ed `RiskConfig` with validated spec
+  defaults (0.5% risk/trade, 2% daily, 5% weekly, 2 concurrent, R:R >= 2,
+  mandatory SL, no averaging-down/martingale/post-loss size increase, stale
+  data age 60s, exposure/drawdown/correlation/session/margin limits). Invalid
+  or inconsistent configurations raise `ValidationError`.
+- `models.py`: explicit `RiskRequest` inputs (equity/balance, `SymbolSpec`,
+  direction/entry/SL/TP, open positions, daily/weekly realized P&L, recent
+  outcomes, previous volume, costs, session/data timestamps, kill switch) and
+  structured `RiskDecision` output with every number and per-check result.
+- `sizing.py` math is in `engine.py`: contract-spec position sizing
+  (`tick_value/tick_size` monetary conversion), spread/slippage/commission cost
+  model, step-floor/min/max volume handling, never exceeding the risk budget.
+- `engine.py`: single pure `evaluate()`/`decide()` covering kill switch, spec
+  match, freshness/completeness, session, SL/TP side rules, effective R:R,
+  sizing limits, exposure, concurrency, correlation, averaging-down, loss
+  streak, post-loss/martingale guards, daily/weekly loss, drawdown, margin and
+  liquidation distance. No LLM, no SMC import, no clock/network/randomness.
+- `hashing.py`: canonical JSON + stable hashing for config, input and golden
+  determinism (independent of `smc.serialization`).
+
+**Test results (2026-12-10, Python 3.14.11)**
+- Full suite: **297 passed, 5 skipped** (OANDA live tests still need creds).
+- Risk package coverage: **98%** branch coverage.
+- Every rejection path has a dedicated test (limits, wrong-side SL/TP, R:R,
+  stale/incomplete data, kill switch, margin, liquidation distance,
+  correlation, consecutive losses, sizing min/max/step edges) plus an approve
+  happy path. Determinism/golden tests use plain pytest; no hypothesis or
+  matplotlib required.
+
+**Not in Phase 4:** execution, backtesting, UI (unchanged scope).
