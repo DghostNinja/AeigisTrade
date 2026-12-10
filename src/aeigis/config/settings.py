@@ -1,0 +1,81 @@
+"""Environment configuration (python-dotenv).
+
+Secrets come ONLY from the environment / .env (gitignored). They are
+marked repr=False so they can never leak through logs or tracebacks.
+"""
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Optional
+
+from dotenv import load_dotenv
+
+DEFAULT_OANDA_URL = "https://api-fxpractice.oanda.com"
+DEFAULT_DB_PATH = "data/aeigis_research.db"
+
+
+def _get(name: str, default: Optional[str] = None) -> Optional[str]:
+    value = os.getenv(name)
+    if value is None or value.strip() == "":
+        return default
+    return value.strip()
+
+
+@dataclass(frozen=True)
+class Settings:
+    oanda_api_token: Optional[str] = field(default=None, repr=False)
+    oanda_account_id: Optional[str] = None
+    oanda_api_url: str = DEFAULT_OANDA_URL
+    ccxt_exchange: str = "binance"
+    ccxt_api_key: Optional[str] = field(default=None, repr=False)
+    ccxt_api_secret: Optional[str] = field(default=None, repr=False)
+    db_path: str = DEFAULT_DB_PATH
+    http_timeout_seconds: float = 15.0
+    freshness_max_age_periods: int = 3
+    max_retries: int = 3
+
+    @property
+    def oanda_configured(self) -> bool:
+        return bool(self.oanda_api_token and self.oanda_account_id)
+
+    def redacted(self) -> dict[str, object]:
+        """Safe-to-log view of settings; secrets never appear (spec §8)."""
+        return {
+            "oanda_api_token": "***" if self.oanda_api_token else None,
+            "oanda_account_id": self.oanda_account_id,
+            "oanda_api_url": self.oanda_api_url,
+            "ccxt_exchange": self.ccxt_exchange,
+            "ccxt_api_key": "***" if self.ccxt_api_key else None,
+            "ccxt_api_secret": "***" if self.ccxt_api_secret else None,
+            "db_path": self.db_path,
+            "http_timeout_seconds": self.http_timeout_seconds,
+            "freshness_max_age_periods": self.freshness_max_age_periods,
+            "max_retries": self.max_retries,
+        }
+
+
+def load_settings(env_file: str | Path | None = None) -> Settings:
+    """Load settings from process env, optionally seeding from a .env file.
+
+    load_dotenv never overrides variables already set in the environment,
+    so real env vars win over file values.
+    """
+    if env_file is not None:
+        load_dotenv(env_file, override=False)
+    else:
+        load_dotenv(override=False)
+
+    return Settings(
+        oanda_api_token=_get("OANDA_API_TOKEN"),
+        oanda_account_id=_get("OANDA_ACCOUNT_ID"),
+        oanda_api_url=_get("OANDA_API_URL", DEFAULT_OANDA_URL) or DEFAULT_OANDA_URL,
+        ccxt_exchange=_get("CCXT_EXCHANGE", "binance") or "binance",
+        ccxt_api_key=_get("CCXT_API_KEY"),
+        ccxt_api_secret=_get("CCXT_API_SECRET"),
+        db_path=_get("AEIGIS_DB_PATH", DEFAULT_DB_PATH) or DEFAULT_DB_PATH,
+        http_timeout_seconds=float(_get("HTTP_TIMEOUT_SECONDS", "15") or 15),
+        freshness_max_age_periods=int(_get("FRESHNESS_MAX_AGE_PERIODS", "3") or 3),
+        max_retries=int(_get("MAX_RETRIES", "3") or 3),
+    )

@@ -1,0 +1,44 @@
+[build-system]
+requires = ["setuptools>=75"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "aeigis"
+version = "0.2.0"
+description = "AI-powered multi-market SMC trading system - Phase 2 market data infrastructure"
+readme = "PROJECT_SPEC.md"
+requires-python = ">=3.14"
+dependencies = [
+    "pandas==3.1.2",
+    "numpy==2.5.5",
+    "ccxt==4.5.97",
+    "requests==2.34.2",
+    "httpx==0.29.0",
+    "python-dotenv==1.2.4",
+    "pydantic==2.14.4",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest==9.2.0",
+    "pytest-cov==7.1.0",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = [
+    "integration: requires outbound network access",
+    "oanda: requires OANDA_API_TOKEN (skipped when unset)",
+]
+addopts = "-ra"
+
+[tool.coverage.run]
+branch = true
+source = ["aeigis"]
+
+[tool.coverage.report]
+show_missing = true
+skip_empty = true
