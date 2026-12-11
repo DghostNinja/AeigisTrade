@@ -84,6 +84,15 @@ def _write_dashboard(
         news_currencies=settings.news_currencies,
         heatmap_vs=settings.coingecko_vs,
     )
+    from aeigis.dashboard.charts import (
+        build_charts_for_dashboard,
+        default_cache_path,
+    )
+
+    data["charts"] = build_charts_for_dashboard(
+        data,
+        cache_path=default_cache_path(db_path),
+    )
     return [generate_dashboard(data, out)]
 
 

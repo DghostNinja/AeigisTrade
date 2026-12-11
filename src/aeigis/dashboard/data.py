@@ -384,6 +384,17 @@ def compute_breakdowns(closed: list[dict[str, Any]]) -> dict[str, list[dict[str,
     }
 
 
+def _trade_timeframe(trade: dict[str, Any]) -> str:
+    raw = _text(trade.get("setup_timeframe")).upper()
+    if raw in {"H4", "M15", "M5"}:
+        return raw
+    label = _setup_label(trade.get("setup_id"))
+    for timeframe in ("H4", "M15", "M5"):
+        if timeframe in label:
+            return timeframe
+    return "M15"
+
+
 def _normalize_trade(trade: dict[str, Any]) -> dict[str, Any]:
     status = _text(trade.get("status"), "UNKNOWN").upper()
     net_pnl = _num(trade.get("net_pnl"))
@@ -410,6 +421,7 @@ def _normalize_trade(trade: dict[str, Any]) -> dict[str, Any]:
         "exit_time": _text(trade.get("exit_time")),
         "session": _text(trade.get("session_tag")),
         "setup": _setup_label(trade.get("setup_id")),
+        "timeframe": _trade_timeframe(trade),
         "status": status,
     }
 

@@ -289,6 +289,75 @@ h1 {
   font-size: 0.84rem;
   text-align: center;
 }
+.chart-panel { padding: clamp(12px, 1.8vw, 20px); }
+.chart-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.chart-group { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.chart-group-label {
+  color: var(--faint);
+  font-size: 0.68rem;
+  font-weight: 650;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.chart-button {
+  min-height: 32px;
+  padding: 5px 11px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: 0.76rem;
+  font-weight: 620;
+  cursor: pointer;
+  transition: color 0.15s ease, border-color 0.15s ease, background-color 0.15s ease;
+}
+.chart-button:hover { color: var(--text); border-color: var(--border-strong); }
+.chart-button[aria-pressed="true"] {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.chart-stage {
+  position: relative;
+  width: 100%;
+  height: clamp(320px, 52vw, 560px);
+  min-height: 320px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--bg-elev);
+}
+.chart-stage .chart-empty { border: 0; height: 100%; }
+.chart-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  display: block;
+}
+.chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+  margin-top: 12px;
+  min-height: 26px;
+}
+.chart-legend .chip { font-size: 0.71rem; }
+.legend-swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  background: var(--muted);
+}
 .breakdown-grid { display: grid; gap: clamp(14px, 2vw, 22px); }
 .dimension { padding: clamp(14px, 2vw, 22px); }
 .dimension-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
@@ -525,6 +594,7 @@ th.numeric { text-align: right; }
     <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></symbol>
     <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><line x1="16" y1="3" x2="16" y2="7"/><line x1="8" y1="3" x2="8" y2="7"/><line x1="3" y1="11" x2="21" y2="11"/></symbol>
     <symbol id="i-coins" viewBox="0 0 24 24"><circle cx="9" cy="9" r="5"/><path d="M15.5 5.3a5 5 0 0 1 0 9.4"/><path d="M6 15.5a6 6 0 0 0 11 3"/></symbol>
+    <symbol id="i-candles" viewBox="0 0 24 24"><path d="M6 4v16M6 8h3v8H6z"/><path d="M15 3v18M15 6h3v9h-3z"/></symbol>
   </defs>
 </svg>
 <header class="topbar">
@@ -550,6 +620,24 @@ th.numeric { text-align: right; }
       <p class="lede" id="lede"></p>
     </div>
     <div class="hero-panel" id="heroPanel"></div>
+  </section>
+
+  <section aria-labelledby="chartsTitle">
+    <div class="section-head">
+      <svg class="icon" aria-hidden="true"><use href="#i-candles"></use></svg>
+      <h2 id="chartsTitle">Charts</h2>
+      <span class="hint" id="chartsHint"></span>
+    </div>
+    <article class="card chart-card chart-panel">
+      <div class="chart-toolbar">
+        <div class="chart-group" id="chartSymbols" role="group" aria-label="Chart symbol"></div>
+        <div class="chart-group" id="chartTimeframes" role="group" aria-label="Chart timeframe"></div>
+      </div>
+      <div class="chart-stage" id="chartStage" role="img" aria-label="SMC candlestick chart">
+        <div class="chart-empty">No cached candles yet. Generate the dashboard with chart data.</div>
+      </div>
+      <div class="chart-legend" id="chartLegend"></div>
+    </article>
   </section>
 
   <section aria-labelledby="majorEventsTitle">
@@ -649,6 +737,7 @@ th.numeric { text-align: right; }
 </main>
 <noscript><div class="wrap noscript">This dashboard needs JavaScript to show the journal data and charts.</div></noscript>
 <script id="dashboard-data" type="application/json">__DATA_JSON__</script>
+<script id="lightweight-charts-vendored">__LWC_JS__</script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
 <script>
 (function () {
@@ -1325,6 +1414,364 @@ th.numeric { text-align: right; }
     renderBreakdownCharts();
   }
 
+  var chartState = {
+    chart: null,
+    series: null,
+    canvas: null,
+    overlays: null,
+    symbol: null,
+    timeframe: null,
+    observer: null
+  };
+
+  function chartPalette() {
+    return {
+      text: css("--text"),
+      muted: css("--muted"),
+      border: css("--border"),
+      grid: css("--border"),
+      accent: css("--accent"),
+      green: css("--green"),
+      red: css("--red"),
+      bg: css("--bg-elev")
+    };
+  }
+
+  function hexToRgba(hex, alpha) {
+    var value = String(hex || "").replace("#", "");
+    if (value.length === 3) {
+      value = value.split("").map(function (char) { return char + char; }).join("");
+    }
+    if (value.length !== 6) return "rgba(128,128,128," + alpha + ")";
+    var red = parseInt(value.slice(0, 2), 16);
+    var green = parseInt(value.slice(2, 4), 16);
+    var blue = parseInt(value.slice(4, 6), 16);
+    return "rgba(" + red + "," + green + "," + blue + "," + alpha + ")";
+  }
+
+  function pricePrecision(bars) {
+    var last = bars.length ? bars[bars.length - 1].close : 1;
+    if (last >= 1000) return 2;
+    if (last >= 10) return 3;
+    if (last >= 1) return 4;
+    return 5;
+  }
+
+  function destroyCandlestick() {
+    if (chartState.observer) {
+      chartState.observer.disconnect();
+      chartState.observer = null;
+    }
+    if (chartState.chart) {
+      try { chartState.chart.remove(); } catch (error) {}
+      chartState.chart = null;
+    }
+    chartState.series = null;
+    chartState.canvas = null;
+    chartState.overlays = null;
+  }
+
+  function chartSeries(payload, symbol, timeframe) {
+    var bySymbol = payload.series && payload.series[symbol];
+    return bySymbol ? bySymbol[timeframe] : null;
+  }
+
+  function renderChartControls(payload) {
+    var symbols = payload.symbols || [];
+    var timeframes = payload.timeframes || [];
+    byId("chartSymbols").innerHTML =
+      '<span class="chart-group-label">Symbol</span>' +
+      symbols.map(function (symbol) {
+        var active = symbol === chartState.symbol ? ' aria-pressed="true"' : ' aria-pressed="false"';
+        return '<button type="button" class="chart-button" data-chart-symbol="' + esc(symbol) + '"' + active + ">" + esc(symbol) + "</button>";
+      }).join("");
+    byId("chartTimeframes").innerHTML =
+      '<span class="chart-group-label">Timeframe</span>' +
+      timeframes.map(function (timeframe) {
+        var active = timeframe === chartState.timeframe ? ' aria-pressed="true"' : ' aria-pressed="false"';
+        return '<button type="button" class="chart-button" data-chart-timeframe="' + esc(timeframe) + '"' + active + ">" + esc(timeframe) + "</button>";
+      }).join("");
+  }
+
+  function setChartSelection(payload, symbol, timeframe) {
+    if (payload.symbols && payload.symbols.indexOf(symbol) >= 0) chartState.symbol = symbol;
+    if (payload.timeframes && payload.timeframes.indexOf(timeframe) >= 0) chartState.timeframe = timeframe;
+    renderChartControls(payload);
+    renderCandlestick(payload);
+  }
+
+  function chartLegend(payload, data) {
+    var overlays = data.overlays || {};
+    var summary = data.summary || {};
+    var boxes = overlays.boxes || [];
+    var markers = overlays.markers || [];
+    var segments = overlays.segments || [];
+    var orderBlocks = boxes.filter(function (box) { return box.kind === "ORDER_BLOCK"; }).length;
+    var fvgs = boxes.filter(function (box) { return box.kind === "FVG"; }).length;
+    var swings = markers.filter(function (marker) { return marker.kind === "SWING"; }).length;
+    var items = [
+      { label: "Bars", value: (data.bars || []).length },
+      { label: "Bias", value: summary.bias || "n/a" },
+      { label: "M15 trend", value: summary.trend || "n/a" },
+      { label: "Setup", value: summary.setup || "n/a" },
+      { label: "Order blocks", value: orderBlocks },
+      { label: "Open FVG", value: fvgs },
+      { label: "Structure lines", value: segments.length },
+      { label: "Swings", value: swings }
+    ];
+    var errors = (payload.cache && payload.cache.errors) || [];
+    byId("chartLegend").innerHTML = items.map(function (item) {
+      return '<span class="chip"><span class="legend-swatch"></span>' + esc(item.label) + " " + esc(item.value) + "</span>";
+    }).join("") + (errors.length
+      ? '<span class="chip" title="' + esc(errors.join(" | ")) + '">Offline fallback used</span>'
+      : "");
+    byId("chartsHint").textContent = chartState.symbol + " " + chartState.timeframe + ", " + (data.bars || []).length + " closed bars";
+  }
+
+  function drawChartOverlay() {
+    var chart = chartState.chart;
+    var series = chartState.series;
+    var canvas = chartState.canvas;
+    if (!chart || !series || !canvas) return;
+    var stage = byId("chartStage");
+    var width = Math.max(1, stage.clientWidth || 1);
+    var height = Math.max(1, stage.clientHeight || 1);
+    var ratio = window.devicePixelRatio || 1;
+    var targetWidth = Math.round(width * ratio);
+    var targetHeight = Math.round(height * ratio);
+    if (canvas.width !== targetWidth || canvas.height !== targetHeight) {
+      canvas.width = targetWidth;
+      canvas.height = targetHeight;
+    }
+    canvas.style.width = width + "px";
+    canvas.style.height = height + "px";
+    var context = canvas.getContext("2d");
+    if (!context) return;
+    context.setTransform(ratio, 0, 0, ratio, 0, 0);
+    context.clearRect(0, 0, width, height);
+    var timeScale = chart.timeScale();
+    var plotWidth = Math.max(40, Math.round(timeScale.width ? timeScale.width() : width - 70));
+    var visible = timeScale.getVisibleRange ? timeScale.getVisibleRange() : null;
+    function xFor(time) {
+      var x = timeScale.timeToCoordinate(time);
+      if (x === null || x === undefined) {
+        if (visible) {
+          if (time < visible.from) return 0;
+          if (time > visible.to) return plotWidth;
+        }
+        return null;
+      }
+      return x;
+    }
+    function yFor(price) {
+      var y = series.priceToCoordinate(price);
+      return y === null || y === undefined ? null : y;
+    }
+    var overlays = chartState.overlays || {};
+    (overlays.boxes || []).forEach(function (box) {
+      var x1 = xFor(box.startTime);
+      var x2 = xFor(box.endTime);
+      if (x1 === null && x2 === null) return;
+      if (x1 === null) x1 = 0;
+      if (x2 === null) x2 = plotWidth;
+      if (x2 < 0 || x1 > plotWidth) return;
+      x1 = Math.max(0, Math.min(plotWidth, x1));
+      x2 = Math.max(0, Math.min(plotWidth, x2));
+      if (x2 < x1) {
+        var swap = x1;
+        x1 = x2;
+        x2 = swap;
+      }
+      if (x2 - x1 < 1) x2 = x1 + 1;
+      var y1 = yFor(box.high);
+      var y2 = yFor(box.low);
+      if (y1 === null || y2 === null) return;
+      var top = Math.min(y1, y2);
+      var bottom = Math.max(y1, y2);
+      if (bottom < 0 || top > height) return;
+      context.fillStyle = hexToRgba(box.color, 0.14);
+      context.fillRect(x1, top, x2 - x1, Math.max(1, bottom - top));
+      context.strokeStyle = hexToRgba(box.color, 0.75);
+      context.lineWidth = 1;
+      context.strokeRect(x1 + 0.5, top + 0.5, Math.max(1, x2 - x1 - 1), Math.max(1, bottom - top - 1));
+      if (bottom - top > 14 && x2 - x1 > 44) {
+        context.fillStyle = hexToRgba(box.color, 0.95);
+        context.font = "600 10px Inter, system-ui, sans-serif";
+        context.fillText(truncate(box.label, 26), x1 + 5, top + 12);
+      }
+    });
+    (overlays.segments || []).forEach(function (segment) {
+      var x1 = xFor(segment.startTime);
+      var x2 = xFor(segment.endTime);
+      var y1 = yFor(segment.startPrice);
+      var y2 = yFor(segment.endPrice);
+      if (x1 === null || x2 === null || y1 === null || y2 === null) return;
+      if ((x1 < 0 && x2 < 0) || (x1 > plotWidth && x2 > plotWidth)) return;
+      context.strokeStyle = hexToRgba(segment.color, 0.9);
+      context.lineWidth = 1.5;
+      context.setLineDash([4, 3]);
+      context.beginPath();
+      context.moveTo(x1, y1);
+      context.lineTo(x2, y2);
+      context.stroke();
+      context.setLineDash([]);
+      if (x2 - x1 > 50 && x2 > 0 && x2 < plotWidth) {
+        context.fillStyle = hexToRgba(segment.color, 0.95);
+        context.font = "600 10px Inter, system-ui, sans-serif";
+        context.fillText(segment.label, Math.min(x2 + 4, plotWidth - 74), Math.max(12, y2 - 4));
+      }
+    });
+  }
+
+  function renderCandlestick(payload) {
+    var data = chartSeries(payload, chartState.symbol, chartState.timeframe);
+    var stage = byId("chartStage");
+    destroyCandlestick();
+    stage.innerHTML = "";
+    if (typeof LightweightCharts === "undefined") {
+      stage.innerHTML = '<div class="chart-empty">The vendored chart library did not load.</div>';
+      byId("chartLegend").innerHTML = "";
+      return;
+    }
+    if (!data || !data.bars || !data.bars.length) {
+      stage.innerHTML = '<div class="chart-empty">No closed candles for ' + esc(chartState.symbol) + " " + esc(chartState.timeframe) + ". Regenerate with a live Deriv connection to populate the cache.</div>";
+      byId("chartsHint").textContent = chartState.symbol + " " + chartState.timeframe + ", no candles";
+      byId("chartLegend").innerHTML = "";
+      return;
+    }
+    var palette = chartPalette();
+    var precision = pricePrecision(data.bars);
+    var chart = LightweightCharts.createChart(stage, {
+      width: stage.clientWidth || 640,
+      height: stage.clientHeight || 380,
+      layout: {
+        background: { type: "solid", color: palette.bg },
+        textColor: palette.text,
+        fontFamily: "Inter, ui-sans-serif, system-ui, sans-serif"
+      },
+      grid: {
+        vertLines: { color: palette.grid },
+        horzLines: { color: palette.grid }
+      },
+      rightPriceScale: { borderColor: palette.border },
+      timeScale: {
+        borderColor: palette.border,
+        timeVisible: true,
+        secondsVisible: false,
+        rightOffset: 5
+      },
+      crosshair: { mode: LightweightCharts.CrosshairMode.Normal },
+      localization: {
+        priceFormatter: function (price) { return Number(price).toFixed(precision); }
+      }
+    });
+    var series = chart.addCandlestickSeries({
+      upColor: palette.green,
+      downColor: palette.red,
+      borderUpColor: palette.green,
+      borderDownColor: palette.red,
+      wickUpColor: palette.green,
+      wickDownColor: palette.red,
+      priceLineVisible: false,
+      lastValueVisible: true,
+      priceFormat: {
+        type: "price",
+        precision: precision,
+        minMove: Math.pow(10, -precision)
+      }
+    });
+    series.setData(data.bars);
+    var overlays = data.overlays || {};
+    var markers = (overlays.markers || [])
+      .filter(function (marker) { return marker && marker.time != null; })
+      .sort(function (left, right) { return left.time - right.time; })
+      .map(function (marker) {
+        return {
+          time: marker.time,
+          position: marker.position || "aboveBar",
+          shape: marker.shape || "circle",
+          color: marker.color || palette.muted,
+          text: marker.text || "",
+          size: 1
+        };
+      });
+    if (markers.length) series.setMarkers(markers);
+    (overlays.priceLines || []).forEach(function (line) {
+      if (line == null || line.price == null) return;
+      series.createPriceLine({
+        price: Number(line.price),
+        color: line.color || palette.accent,
+        lineWidth: 1,
+        lineStyle: Number(line.lineStyle) || 0,
+        axisLabelVisible: true,
+        title: line.title || ""
+      });
+    });
+    var canvas = document.createElement("canvas");
+    canvas.className = "chart-overlay";
+    stage.appendChild(canvas);
+    chartState.chart = chart;
+    chartState.series = series;
+    chartState.canvas = canvas;
+    chartState.overlays = overlays;
+    var redraw = function () { drawChartOverlay(); };
+    if (chart.timeScale().subscribeVisibleLogicalRangeChange) {
+      chart.timeScale().subscribeVisibleLogicalRangeChange(redraw);
+    }
+    if (chart.timeScale().subscribeVisibleTimeRangeChange) {
+      chart.timeScale().subscribeVisibleTimeRangeChange(redraw);
+    }
+    if (window.ResizeObserver) {
+      chartState.observer = new ResizeObserver(function () {
+        chart.applyOptions({ width: stage.clientWidth || 640, height: stage.clientHeight || 380 });
+        drawChartOverlay();
+      });
+      chartState.observer.observe(stage);
+    }
+    var bars = data.bars;
+    if (bars.length > 170) {
+      chart.timeScale().setVisibleLogicalRange({ from: bars.length - 170, to: bars.length + 4 });
+    } else {
+      chart.timeScale().fitContent();
+    }
+    chartLegend(payload, data);
+    setTimeout(drawChartOverlay, 0);
+  }
+
+  function renderCharts() {
+    var payload = DATA.charts;
+    var stage = byId("chartStage");
+    if (!payload || !payload.symbols || !payload.symbols.length) {
+      destroyCandlestick();
+      stage.innerHTML = '<div class="chart-empty">No chart data was attached to this dashboard. Run the generator with a live Deriv connection to fetch candles.</div>';
+      byId("chartsHint").textContent = "No candle data";
+      byId("chartLegend").innerHTML = "";
+      return;
+    }
+    var defaults = payload.default || {};
+    if (!chartState.symbol || payload.symbols.indexOf(chartState.symbol) < 0) {
+      chartState.symbol = defaults.symbol || payload.symbols[0];
+    }
+    if (!chartState.timeframe || payload.timeframes.indexOf(chartState.timeframe) < 0) {
+      chartState.timeframe = defaults.timeframe || payload.timeframes[0];
+    }
+    renderChartControls(payload);
+    renderCandlestick(payload);
+  }
+
+  function bindChartControls() {
+    byId("chartSymbols").addEventListener("click", function (event) {
+      var button = event.target.closest("[data-chart-symbol]");
+      if (!button || !DATA.charts) return;
+      setChartSelection(DATA.charts, button.getAttribute("data-chart-symbol"), chartState.timeframe);
+    });
+    byId("chartTimeframes").addEventListener("click", function (event) {
+      var button = event.target.closest("[data-chart-timeframe]");
+      if (!button || !DATA.charts) return;
+      setChartSelection(DATA.charts, chartState.symbol, button.getAttribute("data-chart-timeframe"));
+    });
+  }
+
   function syncThemeButton() {
     var dark = root.dataset.theme !== "light";
     var button = byId("themeToggle");
@@ -1345,6 +1792,8 @@ th.numeric { text-align: right; }
     renderQuality();
     renderFooter();
     renderAllCharts();
+    renderCharts();
+    bindChartControls();
     syncThemeButton();
     byId("themeToggle").addEventListener("click", function () {
       var next = root.dataset.theme === "light" ? "dark" : "light";
@@ -1352,6 +1801,7 @@ th.numeric { text-align: right; }
       try { localStorage.setItem("aeigis-theme", next); } catch (error) {}
       syncThemeButton();
       renderAllCharts();
+      renderCharts();
     });
   }
 
@@ -1363,6 +1813,18 @@ th.numeric { text-align: right; }
 """
 
 
+_ASSET_DIR = Path(__file__).resolve().parent / "assets"
+_LWC_ASSET = _ASSET_DIR / "lightweight-charts.standalone.production.js"
+_LWC_CACHE: str | None = None
+
+
+def _lightweight_charts_js() -> str:
+    global _LWC_CACHE
+    if _LWC_CACHE is None:
+        _LWC_CACHE = _LWC_ASSET.read_text(encoding="utf-8")
+    return _LWC_CACHE
+
+
 def render_dashboard(data: dict[str, Any]) -> str:
     """Render a complete HTML document with the payload embedded as JSON."""
     payload = json.dumps(
@@ -1371,7 +1833,10 @@ def render_dashboard(data: dict[str, Any]) -> str:
         separators=(",", ":"),
         sort_keys=True,
     ).replace("</", "<\\/")
-    return _HTML.replace("__DATA_JSON__", payload)
+    return (
+        _HTML.replace("__DATA_JSON__", payload)
+        .replace("__LWC_JS__", _lightweight_charts_js())
+    )
 
 
 def generate_dashboard(

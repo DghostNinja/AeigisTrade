@@ -1,0 +1,681 @@
+"""Live candlestick chart payloads and SMC overlays for the dashboard.
+
+This module bridges three read-only sources:
+
+* the production SMC engine (``aeigis.smc``) for structure, order blocks,
+  fair value gaps, bias and setups,
+* the working Deriv market-data adapter for closed H4/M15/M5 candles,
+* the SQLite market-data cache so regeneration works offline.
+
+Every function is pure except :func:`load_market_candles`, which writes only to
+its own candle-cache database. The dashboard journal is never modified.
+"""
+from __future__ import annotations
+
+from datetime import datetime
+from pathlib import Path
+from typing import Any, Iterable, Optional, Sequence
+
+from aeigis.contracts.enums import Timeframe, Venue
+from aeigis.contracts.market import Candle
+from aeigis.contracts.timestamps import now_utc
+from aeigis.data.store import MarketDataStore
+from aeigis.smc import (
+    AnalysisBundle,
+    ChartAnnotations,
+    Direction,
+    OBStatus,
+    SMCConfig,
+    StructureResult,
+    analyze,
+    analyze_structure,
+    build_annotations,
+)
+
+CHART_TIMEFRAMES: tuple[Timeframe, ...] = (
+    Timeframe.H4,
+    Timeframe.M15,
+    Timeframe.M5,
+)
+CHART_BAR_COUNTS: dict[Timeframe, int] = {
+    Timeframe.H4: 300,
+    Timeframe.M15: 500,
+    Timeframe.M5: 700,
+}
+DEFAULT_CHART_SYMBOLS: tuple[str, ...] = ("EUR/USD", "BTC/USD", "ETH/USD")
+STALE_PERIODS = 2
+
+_BULL = "#1f9d55"
+_BEAR = "#d64545"
+_AMBER = "#d97706"
+_NEUTRAL = "#6b7280"
+_FAINT = "#4b5563"
+_ENTRY = "#5eead4"
+_STOP = "#f87171"
+_TARGET = "#34d399"
+
+_OB_STATUS_COLORS = {
+    OBStatus.FRESH: None,
+    OBStatus.PARTIALLY_MITIGATED: _AMBER,
+    OBStatus.FULLY_MITIGATED: _NEUTRAL,
+    OBStatus.INVALIDATED: _FAINT,
+}
+
+_NON_DASHES = ("\u2012", "\u2013", "\u2014", "\u2015", "\u2212")
+
+
+def _clean(value: str) -> str:
+    for char in _NON_DASHES:
+        value = value.replace(char, "-")
+    return value
+
+
+def _epoch(value: datetime) -> int:
+    return int(value.timestamp())
+
+
+def _float(value: object) -> Optional[float]:
+    if value is None or value == "":
+        return None
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _direction_color(direction: Direction) -> str:
+    return _BULL if direction is Direction.BULLISH else _BEAR
+
+
+def _status_from_label(label: str) -> Optional[str]:
+    for status in OBStatus:
+        if f"({status.value})" in label:
+            return status.value
+    return None
+
+
+def _marker_shape(label: str, kind: str) -> tuple[str, str]:
+    upper = label.upper()
+    bullish = "BULLISH" in upper or "LONG" in upper
+    bearish = "BEARISH" in upper or "SHORT" in upper
+    if kind in {"SETUP", "BOS", "CHOCH", "CHoCH"}:
+        if bullish:
+            return "arrowUp", "belowBar"
+        if bearish:
+            return "arrowDown", "aboveBar"
+    return "circle", "aboveBar"
+
+
+def _sorted_markers(markers: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    return sorted(
+        markers,
+        key=lambda item: (int(item["time"]), str(item.get("text") or "")),
+    )
+
+
+def build_chart_bars(candles: Sequence[Candle]) -> list[dict[str, Any]]:
+    """Convert closed candles to ascending, unique Lightweight Charts bars."""
+    bucket: dict[int, Candle] = {}
+    for candle in candles:
+        if not candle.is_closed:
+            continue
+        bucket[_epoch(candle.open_time)] = candle
+    bars: list[dict[str, Any]] = []
+    for timestamp in sorted(bucket):
+        candle = bucket[timestamp]
+        bars.append(
+            {
+                "time": timestamp,
+                "open": float(candle.open),
+                "high": float(candle.high),
+                "low": float(candle.low),
+                "close": float(candle.close),
+                "volume": float(candle.volume),
+            }
+        )
+    return bars
+
+
+def overlays_from_annotations(annotations: ChartAnnotations) -> dict[str, Any]:
+    """Map engine chart annotations to Lightweight Charts overlay primitives."""
+    boxes: list[dict[str, Any]] = []
+    markers: list[dict[str, Any]] = []
+    price_lines: list[dict[str, Any]] = []
+
+    for zone in annotations.zones:
+        boxes.append(
+            {
+                "kind": zone.kind,
+                "label": _clean(zone.label),
+                "startTime": _epoch(zone.start),
+                "endTime": _epoch(zone.end),
+                "low": float(zone.low),
+                "high": float(zone.high),
+                "color": zone.color,
+                "status": _status_from_label(zone.label),
+            }
+        )
+
+    for marker in annotations.markers:
+        if marker.kind == "EQUILIBRIUM":
+            price_lines.append(
+                {
+                    "kind": marker.kind,
+                    "title": "Equilibrium",
+                    "price": float(marker.price),
+                    "color": marker.color,
+                    "lineStyle": 2,
+                }
+            )
+            continue
+        shape, position = _marker_shape(marker.label, marker.kind)
+        markers.append(
+            {
+                "kind": marker.kind,
+                "time": _epoch(marker.time),
+                "price": float(marker.price),
+                "color": marker.color,
+                "text": _clean(marker.label),
+                "shape": shape,
+                "position": position,
+            }
+        )
+
+    return {
+        "boxes": boxes,
+        "segments": [],
+        "markers": _sorted_markers(markers),
+        "priceLines": price_lines,
+    }
+
+
+def structure_overlays(structure: StructureResult) -> dict[str, Any]:
+    """Map BOS/CHoCH events to labelled trend lines and swings to markers."""
+    segments: list[dict[str, Any]] = []
+    for event in structure.events:
+        segments.append(
+            {
+                "kind": event.kind.value,
+                "label": _clean(f"{event.kind.value} {event.direction.value}"),
+                "startTime": _epoch(event.reference_swing.time),
+                "startPrice": float(event.reference_price),
+                "endTime": _epoch(event.break_time),
+                "endPrice": float(event.break_close),
+                "color": _direction_color(event.direction),
+            }
+        )
+
+    markers: list[dict[str, Any]] = []
+    for swing in structure.swings[-80:]:
+        bullish = swing.kind.value == "LOW"
+        markers.append(
+            {
+                "kind": "SWING",
+                "time": _epoch(swing.time),
+                "price": float(swing.price),
+                "color": _BULL if bullish else _BEAR,
+                "text": "Swing low" if bullish else "Swing high",
+                "shape": "arrowUp" if bullish else "arrowDown",
+                "position": "belowBar" if bullish else "aboveBar",
+            }
+        )
+    return {
+        "boxes": [],
+        "segments": segments,
+        "markers": _sorted_markers(markers),
+        "priceLines": [],
+    }
+
+
+def _empty_overlays() -> dict[str, Any]:
+    return {"boxes": [], "segments": [], "markers": [], "priceLines": []}
+
+
+def _merge_overlays(*items: dict[str, Any]) -> dict[str, Any]:
+    merged = _empty_overlays()
+    for item in items:
+        merged["boxes"].extend(item.get("boxes") or [])
+        merged["segments"].extend(item.get("segments") or [])
+        merged["markers"].extend(item.get("markers") or [])
+        merged["priceLines"].extend(item.get("priceLines") or [])
+    merged["markers"] = _sorted_markers(merged["markers"])
+    return merged
+
+
+def overlays_from_bundle(bundle: AnalysisBundle) -> dict[str, Any]:
+    """Map a production SMC analysis bundle to chart overlays."""
+    boxes: list[dict[str, Any]] = []
+    for block in bundle.order_blocks:
+        base = _direction_color(block.direction)
+        color = _OB_STATUS_COLORS.get(block.status) or base
+        boxes.append(
+            {
+                "kind": "ORDER_BLOCK",
+                "label": _clean(f"OB {block.direction.value} {block.status.value}"),
+                "startTime": _epoch(block.formed_time),
+                "endTime": _epoch(bundle.as_of),
+                "low": float(block.low),
+                "high": float(block.high),
+                "color": color,
+                "status": block.status.value,
+            }
+        )
+    for gap in bundle.fair_value_gaps:
+        if gap.filled:
+            continue
+        boxes.append(
+            {
+                "kind": "FVG",
+                "label": _clean(f"FVG {gap.direction.value}"),
+                "startTime": _epoch(gap.formed_time),
+                "endTime": _epoch(bundle.as_of),
+                "low": float(gap.lower),
+                "high": float(gap.upper),
+                "color": _direction_color(gap.direction),
+                "status": "FILLED" if gap.filled else "OPEN",
+            }
+        )
+
+    annotation_overlays = overlays_from_annotations(build_annotations(bundle))
+    annotation_overlays["boxes"] = []
+    structure = structure_overlays(bundle.structure)
+
+    confirmation = _empty_overlays()
+    if bundle.confirmation is not None and bundle.confirmation.zone_touch_time:
+        confirmation["markers"].append(
+            {
+                "kind": "ZONE_TOUCH",
+                "time": _epoch(bundle.confirmation.zone_touch_time),
+                "price": float(bundle.setup.ob_low) if bundle.setup else None,
+                "color": _NEUTRAL,
+                "text": "M5 zone touch",
+                "shape": "circle",
+                "position": "aboveBar",
+            }
+        )
+
+    merged = _merge_overlays(
+        {"boxes": boxes, "segments": [], "markers": [], "priceLines": []},
+        annotation_overlays,
+        structure,
+        confirmation,
+    )
+    return merged
+
+
+def _equilibrium_line(bundle: AnalysisBundle) -> dict[str, Any]:
+    equilibrium = bundle.bias.premium_discount.equilibrium
+    return {
+        "kind": "EQUILIBRIUM",
+        "title": "H4 equilibrium",
+        "price": float(equilibrium),
+        "color": _NEUTRAL,
+        "lineStyle": 2,
+    }
+
+
+def _bar_time(bars: Sequence[dict[str, Any]], value: datetime) -> Optional[int]:
+    if not bars:
+        return None
+    target = _epoch(value)
+    if target < bars[0]["time"]:
+        return None
+    chosen = bars[0]["time"]
+    for bar in bars:
+        if bar["time"] <= target:
+            chosen = bar["time"]
+        else:
+            break
+    return int(chosen)
+
+
+def trade_overlays(
+    trade: Optional[dict[str, Any]],
+    bars: Sequence[dict[str, Any]],
+) -> dict[str, Any]:
+    """Map the latest journal trade for a symbol to price lines and a marker."""
+    overlays = _empty_overlays()
+    if trade is None or not bars:
+        return overlays
+
+    for key, title, color, style in (
+        ("entry", "Entry", _ENTRY, 0),
+        ("stop", "SL", _STOP, 2),
+        ("target", "TP", _TARGET, 2),
+    ):
+        price = _float(trade.get(key))
+        if price is not None:
+            overlays["priceLines"].append(
+                {
+                    "kind": key.upper(),
+                    "title": title,
+                    "price": price,
+                    "color": color,
+                    "lineStyle": style,
+                }
+            )
+
+    entry = _float(trade.get("entry"))
+    entry_time = trade.get("time")
+    if entry is not None and entry_time:
+        try:
+            parsed = datetime.fromisoformat(str(entry_time).replace("Z", "+00:00"))
+        except ValueError:
+            parsed = None
+        if parsed is not None:
+            aligned = _bar_time(bars, parsed)
+            if aligned is not None:
+                side = str(trade.get("side") or "").upper()
+                bullish = side in {"LONG", "BUY"}
+                overlays["markers"].append(
+                    {
+                        "kind": "TRADE_ENTRY",
+                        "time": aligned,
+                        "price": entry,
+                        "color": _ENTRY,
+                        "text": _clean(f"Entry {side}".strip()),
+                        "shape": "arrowUp" if bullish else "arrowDown",
+                        "position": "belowBar" if bullish else "aboveBar",
+                    }
+                )
+    overlays["markers"] = _sorted_markers(overlays["markers"])
+    return overlays
+
+
+def _latest_trades(trades: Iterable[dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    latest: dict[str, dict[str, Any]] = {}
+    for trade in trades:
+        symbol = str(trade.get("symbol") or "")
+        if not symbol:
+            continue
+        current = latest.get(symbol)
+        when = str(trade.get("time") or "")
+        if current is None or when >= str(current.get("time") or ""):
+            latest[symbol] = trade
+    return latest
+
+
+def _select_default(
+    trades: Sequence[dict[str, Any]],
+    symbols: Sequence[str],
+    timeframes: Sequence[Timeframe],
+) -> dict[str, str]:
+    allowed_timeframes = {timeframe.value for timeframe in timeframes}
+    if trades:
+        newest = max(trades, key=lambda item: str(item.get("time") or ""))
+        symbol = str(newest.get("symbol") or "")
+        timeframe = str(newest.get("timeframe") or "").upper()
+        if symbol in symbols and timeframe in allowed_timeframes:
+            return {"symbol": symbol, "timeframe": timeframe}
+        if symbol in symbols:
+            return {"symbol": symbol, "timeframe": Timeframe.M15.value}
+    return {
+        "symbol": symbols[0] if symbols else "",
+        "timeframe": Timeframe.M15.value,
+    }
+
+
+def _series_summary(bundle: Optional[AnalysisBundle]) -> dict[str, Any]:
+    if bundle is None:
+        return {}
+    setup = bundle.setup
+    return {
+        "asOf": _epoch(bundle.as_of),
+        "bias": bundle.bias.bias.value,
+        "trend": bundle.structure.trend.value,
+        "setup": (
+            f"{setup.direction.value} {setup.ob_status.value}"
+            if setup is not None
+            else "NONE"
+        ),
+        "setupValid": bool(setup.valid) if setup is not None else False,
+        "orderBlocks": len(bundle.order_blocks),
+        "fvgs": sum(1 for gap in bundle.fair_value_gaps if not gap.filled),
+        "events": len(bundle.structure.events),
+    }
+
+
+def build_chart_series(
+    symbol: str,
+    timeframe: Timeframe,
+    candles: Sequence[Candle],
+    *,
+    bundle: Optional[AnalysisBundle] = None,
+    m5_structure: Optional[StructureResult] = None,
+    trade: Optional[dict[str, Any]] = None,
+) -> dict[str, Any]:
+    """Build one symbol/timeframe chart payload with candles and overlays."""
+    bars = build_chart_bars(candles)
+    overlays = _empty_overlays()
+    if timeframe is Timeframe.H4 and bundle is not None:
+        overlays = _merge_overlays(structure_overlays(bundle.bias.structure))
+        overlays["priceLines"].append(_equilibrium_line(bundle))
+    elif timeframe is Timeframe.M15 and bundle is not None:
+        overlays = overlays_from_bundle(bundle)
+    elif timeframe is Timeframe.M5 and m5_structure is not None:
+        overlays = structure_overlays(m5_structure)
+        if bundle is not None and bundle.confirmation is not None:
+            touch = bundle.confirmation.zone_touch_time
+            price = bundle.setup.ob_low if bundle.setup is not None else None
+            if touch is not None and price is not None:
+                overlays["markers"].append(
+                    {
+                        "kind": "ZONE_TOUCH",
+                        "time": _epoch(touch),
+                        "price": float(price),
+                        "color": _NEUTRAL,
+                        "text": "M5 zone touch",
+                        "shape": "circle",
+                        "position": "aboveBar",
+                    }
+                )
+                overlays["markers"] = _sorted_markers(overlays["markers"])
+
+    overlays = _merge_overlays(overlays, trade_overlays(trade, bars))
+    return {
+        "symbol": symbol,
+        "timeframe": timeframe.value,
+        "bars": bars,
+        "overlays": overlays,
+        "summary": _series_summary(bundle),
+    }
+
+
+def build_chart_payload(
+    market: dict[tuple[str, Timeframe], Sequence[Candle]],
+    *,
+    symbols: Sequence[str] = DEFAULT_CHART_SYMBOLS,
+    timeframes: Sequence[Timeframe] = CHART_TIMEFRAMES,
+    trades: Optional[Sequence[dict[str, Any]]] = None,
+    config: Optional[SMCConfig] = None,
+    cache_info: Optional[dict[str, Any]] = None,
+    now: Optional[datetime] = None,
+) -> dict[str, Any]:
+    """Run the production SMC MTF analysis and build the dashboard payload."""
+    cfg = config or SMCConfig()
+    trade_list = list(trades or ())
+    latest = _latest_trades(trade_list)
+    generated_at = now or now_utc()
+    series: dict[str, dict[str, Any]] = {}
+
+    for symbol in symbols:
+        h4 = tuple(market.get((symbol, Timeframe.H4), ()))
+        m15 = tuple(market.get((symbol, Timeframe.M15), ()))
+        m5 = tuple(market.get((symbol, Timeframe.M5), ()))
+        all_candles = (*h4, *m15, *m5)
+        bundle: Optional[AnalysisBundle] = None
+        m5_structure: Optional[StructureResult] = None
+        if h4 and m15 and m5:
+            as_of = max(candle.close_time for candle in all_candles)
+            try:
+                bundle = analyze(
+                    symbol, h4, m15, m5, cfg, as_of=as_of
+                )
+            except ValueError:
+                bundle = None
+            try:
+                m5_structure = analyze_structure(m5, cfg, as_of)
+            except ValueError:
+                m5_structure = None
+
+        per_timeframe: dict[str, Any] = {}
+        for timeframe in timeframes:
+            candles = market.get((symbol, timeframe), ())
+            per_timeframe[timeframe.value] = build_chart_series(
+                symbol,
+                timeframe,
+                candles,
+                bundle=bundle,
+                m5_structure=m5_structure,
+                trade=latest.get(symbol),
+            )
+        series[symbol] = per_timeframe
+
+    return {
+        "generated_at": generated_at.isoformat(timespec="seconds"),
+        "default": _select_default(trade_list, symbols, timeframes),
+        "symbols": list(symbols),
+        "timeframes": [timeframe.value for timeframe in timeframes],
+        "barCounts": {
+            timeframe.value: CHART_BAR_COUNTS.get(timeframe, 0)
+            for timeframe in timeframes
+        },
+        "cache": cache_info or {},
+        "series": series,
+    }
+
+
+def _cache_is_stale(
+    candles: Sequence[Candle], timeframe: Timeframe, now: datetime
+) -> bool:
+    if not candles:
+        return True
+    latest = candles[-1]
+    return latest.open_time + timeframe.duration * STALE_PERIODS < now
+
+
+def _default_adapter():
+    from aeigis.forward.live import build_adapter
+
+    return build_adapter(Venue.DERIV)
+
+
+def load_market_candles(
+    cache_path: str | Path,
+    *,
+    symbols: Sequence[str] = DEFAULT_CHART_SYMBOLS,
+    timeframes: Sequence[Timeframe] = CHART_TIMEFRAMES,
+    adapter: Any = None,
+    fetch: bool = True,
+    now: Optional[datetime] = None,
+) -> tuple[dict[tuple[str, Timeframe], tuple[Candle, ...]], dict[str, Any]]:
+    """Reuse cached closed candles and refresh stale series from Deriv.
+
+    The cache is a separate SQLite database using the production
+    ``MarketDataStore`` schema. If the network is unavailable the cached
+    candles are returned unchanged so the dashboard still renders offline.
+    """
+    current = now or now_utc()
+    path = Path(cache_path).expanduser()
+    store = MarketDataStore(str(path))
+    market: dict[tuple[str, Timeframe], tuple[Candle, ...]] = {}
+    info: dict[str, Any] = {
+        "path": str(path),
+        "fetched": 0,
+        "reused": 0,
+        "stale": [],
+        "errors": [],
+    }
+    adapter_blocked = False
+    try:
+        for symbol in symbols:
+            for timeframe in timeframes:
+                count = CHART_BAR_COUNTS.get(timeframe, 300)
+                cached = store.get_candles(
+                    symbol,
+                    timeframe,
+                    venue=Venue.DERIV,
+                    closed_only=True,
+                )[-count:]
+                stale = _cache_is_stale(cached, timeframe, current)
+                if stale:
+                    info["stale"].append(f"{symbol} {timeframe.value}")
+                if fetch and stale:
+                    if adapter is None and not adapter_blocked:
+                        try:
+                            adapter = _default_adapter()
+                        except Exception as exc:  # noqa: BLE001 - reported, never fatal
+                            adapter_blocked = True
+                            info["errors"].append(
+                                f"{symbol} {timeframe.value}: {exc}"
+                            )
+                    if adapter is not None:
+                        try:
+                            fresh = adapter.get_candles(
+                                symbol,
+                                timeframe,
+                                count=count,
+                                include_forming=False,
+                            )
+                            fresh = [
+                                candle
+                                for candle in fresh
+                                if candle.is_closed
+                                and candle.timeframe is timeframe
+                            ]
+                            if fresh:
+                                store.upsert_candles(fresh)
+                                cached = store.get_candles(
+                                    symbol,
+                                    timeframe,
+                                    venue=Venue.DERIV,
+                                    closed_only=True,
+                                )[-count:]
+                                info["fetched"] += 1
+                            else:
+                                info["errors"].append(
+                                    f"{symbol} {timeframe.value}: no closed candles"
+                                )
+                        except Exception as exc:  # noqa: BLE001 - offline fallback
+                            info["errors"].append(
+                                f"{symbol} {timeframe.value}: {exc}"
+                            )
+                if cached:
+                    market[(symbol, timeframe)] = tuple(cached)
+                    info["reused"] += 1
+    finally:
+        store.close()
+    return market, info
+
+
+def default_cache_path(db_path: str | Path) -> Path:
+    """Place the chart cache beside the journal, never inside it."""
+    path = Path(db_path).expanduser()
+    return path.with_name("aeigis_chart_cache.db")
+
+
+def build_charts_for_dashboard(
+    data: dict[str, Any],
+    *,
+    cache_path: str | Path,
+    adapter: Any = None,
+    fetch: bool = True,
+    now: Optional[datetime] = None,
+) -> dict[str, Any]:
+    """Attach a live SMC chart payload to a loaded dashboard dictionary."""
+    symbols = list(DEFAULT_CHART_SYMBOLS)
+    trades = list(data.get("trades") or ())
+    market, cache_info = load_market_candles(
+        cache_path,
+        symbols=symbols,
+        adapter=adapter,
+        fetch=fetch,
+        now=now,
+    )
+    return build_chart_payload(
+        market,
+        symbols=symbols,
+        trades=trades,
+        cache_info=cache_info,
+        now=now,
+    )

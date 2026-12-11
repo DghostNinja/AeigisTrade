@@ -44,6 +44,21 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Fetch the live calendar and crypto heatmap before rendering.",
     )
+    parser.add_argument(
+        "--chart-cache",
+        default=None,
+        help="SQLite candle cache. Default: aeigis_chart_cache.db beside --db.",
+    )
+    parser.add_argument(
+        "--no-charts",
+        action="store_true",
+        help="Skip candlestick charts and SMC overlays.",
+    )
+    parser.add_argument(
+        "--no-chart-fetch",
+        action="store_true",
+        help="Use cached candles only; do not refresh stale series from Deriv.",
+    )
     return parser
 
 
@@ -68,6 +83,27 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         session_id=args.session,
         context_db=args.context_db,
     )
+    if not args.no_charts:
+        from aeigis.dashboard.charts import (
+            build_charts_for_dashboard,
+            default_cache_path,
+        )
+
+        db_path = args.context_db or str(resolve_db_path(args.db))
+        cache_path = args.chart_cache or str(default_cache_path(db_path))
+        payload = build_charts_for_dashboard(
+            data,
+            cache_path=cache_path,
+            fetch=not args.no_chart_fetch,
+        )
+        data["charts"] = payload
+        cache = payload.get("cache") or {}
+        print(
+            f"Charts: fetched {cache.get('fetched', 0)} series, "
+            f"reused {cache.get('reused', 0)} from {cache_path}"
+        )
+        for note in cache.get("errors") or []:
+            print(f"Note: {note}")
     path = generate_dashboard(data, args.out)
     print(f"Wrote {path}")
     return 0
