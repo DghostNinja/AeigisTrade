@@ -71,6 +71,7 @@ class RiskEvaluateInput(_Strict):
     session_time: datetime
     market_data_time: Optional[datetime] = None
     data_complete: bool = True
+    news_events: list[dict[str, Any]] = Field(default_factory=list)
 
 
 class BacktestRunInput(_Strict):

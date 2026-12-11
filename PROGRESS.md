@@ -289,3 +289,46 @@ the contract stake and price-based SL/TP is refused rather than silently
 dropped. Cross-restart idempotency cannot be matched by a venue client id
 (Deriv `buy` has none), so recovery is in-process only. Forex CALL/PUT trading
 is unavailable outside venue hours; crypto MULTUP/MULTDOWN is available.
+
+---
+
+## Phase 9 — Market-context layer (branch `phase9/macro-context`)
+
+### Economic calendar, explanations, heatmap and risk gate — DONE
+
+- `context/calendar.py`: fetches Forex Factory via the faireconomy thisweek and
+  nextweek JSON mirrors, parses `title`, `country`, `date`, `impact`,
+  `forecast`, `previous`, normalizes every date to UTC and filters configurable
+  currency codes. A failed source is recorded as a note and never blocks the
+  working source.
+- `context/explanations.py`: fixed curated glossary for NFP, FOMC, CPI, Core
+  CPI, GDP, PCE, Core PCE, retail sales, unemployment and central-bank rate
+  decisions. Every note includes the feed forecast and previous values when
+  present. Non-curated titles get a neutral one-liner with no invented numbers.
+- `context/heatmap.py`: CoinGecko top-N fetch, breadth math (percent up, median
+  24h change, total market cap) and a plain English risk-on, risk-off or mixed
+  read.
+- `context/store.py`: SQLite `news_events`, `crypto_snapshots` and
+  `crypto_coins` with idempotent upserts plus read-only dashboard helpers.
+- `risk/news.py` and `risk/engine.py`: deterministic inclusive window test
+  (default 30 minutes before and after) for High-impact events on either pair
+  currency. The check is `NEWS_RISK` and is config-gated. A missing or empty
+  calendar fails open and the check detail records that fact.
+- Dashboard: major-event banner with live countdown, chronological calendar
+  with impact badges, real forecast and previous values, curated explanations,
+  major highlighting, and a top-25 crypto heatmap with breadth read. Mobile
+  first CSS, hand written, no em or en dashes.
+- `python -m aeigis.context collect` fetches and stores context and regenerates
+  the dashboard. `aeigis-dashboard --fetch` is the alternative entry point.
+- Env: `NEWS_FILTER_ENABLED`, `NEWS_WINDOW_MINUTES`, `NEWS_MIN_IMPACT`,
+  `NEWS_CURRENCIES`, `HEATMAP_TOP_N`, `COINGECKO_VS`.
+
+**Live collection (2026-12-11):** 74 USD/EUR/GBP/JPY events and 25 top coins.
+The nextweek mirror returned HTTP 404 and a later thisweek retry returned HTTP
+429; cached rows were kept and the failures were reported, not hidden.
+
+**Test results:** full suite **641 passed, 2 skipped** (the two opt-in Deriv
+tests). The live calendar integration test passed on the final run and skips on
+any network error. New tests use saved Forex Factory and CoinGecko fixtures for
+parsing, explanations, classifier, window math, breadth math, idempotent
+storage, the risk gate and the rendered dashboard panels.

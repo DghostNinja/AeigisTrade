@@ -16,6 +16,8 @@ from pathlib import Path
 from statistics import fmean
 from typing import Any, Iterable, Optional
 
+from aeigis.context.service import build_dashboard_context
+
 DEFAULT_DB = Path("data/paper3d.db")
 DASH_CHARS = ("\u2012", "\u2013", "\u2014", "\u2015", "\u2212")
 
@@ -525,8 +527,12 @@ def load_dashboard_data(
     *,
     reports_dir: Optional[str | Path] = "reports",
     session_id: Optional[str] = None,
+    context_db: Optional[str | Path] = None,
+    news_currencies: Optional[Iterable[str]] = None,
+    heatmap_vs: str = "usd",
+    now: Optional[datetime] = None,
 ) -> dict[str, Any]:
-    """Load one journal session plus the newest matching report."""
+    """Load one journal session, the newest report and the market context."""
     path = resolve_db_path(db)
     journal = _load_journal(path, session_id)
     session = journal["session"]
@@ -596,6 +602,12 @@ def load_dashboard_data(
         "source_db": path.name,
         "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
     }
+    context = build_dashboard_context(
+        context_db if context_db is not None else path,
+        currencies=news_currencies,
+        vs_currency=heatmap_vs,
+        now=now,
+    )
     payload = {
         "meta": meta,
         "kpis": metrics,
@@ -605,5 +617,6 @@ def load_dashboard_data(
         "rejected": rejected,
         "missed": missed,
         "quality": _quality(report),
+        "context": context,
     }
     return _clean_payload(payload)

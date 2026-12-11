@@ -164,3 +164,32 @@ method. The deterministic core and Phase 5/7 planning semantics are unchanged.
 compares raw volumes across different symbols. In a multi-symbol session this
 can reject a valid setup on another instrument. It is recorded as a missed
 opportunity and reported rather than hidden.
+
+---
+
+## D6 — 2026-12-11 — Market-context layer and the news risk gate
+
+**Decision:** add a read-only market-context layer under `aeigis.context` and a
+deterministic `NEWS_RISK` check inside the existing risk engine.
+
+**Why:**
+- The calendar and crypto breadth are context, not strategy. They are fetched
+  into SQLite and rendered by the dashboard; they do not size trades or change
+  SMC output.
+- The risk engine must stay pure and deterministic. The caller passes
+  `NewsEvent` rows in `RiskRequest`; `risk.news.news_risk` performs only an
+  inclusive time-window test. The engine reads no clock, database or network.
+- The filter is optional and off by default (`news_filter_enabled=False`).
+  `risk_config_from_settings` bridges the `NEWS_*` environment values into a
+  frozen `RiskConfig` at the application edge.
+- An empty or missing calendar fails open with an explicit check detail. A
+  reachable feed with no matching event also passes. This avoids turning a
+  data outage into a blanket trading halt while keeping the condition visible.
+
+**Data sources:** Forex Factory via the faireconomy JSON mirror for the
+thisweek and nextweek feeds, and CoinGecko markets for the top-N heatmap. A
+failed source is recorded as a note; the collector does not fabricate rows.
+
+**Explanation rule:** curated notes are fixed text. Only feed-supplied forecast
+and previous values are shown. A title outside the curated list gets a neutral
+one-liner rather than a guessed reaction.

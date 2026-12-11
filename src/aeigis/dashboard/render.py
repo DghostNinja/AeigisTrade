@@ -36,6 +36,7 @@ try {
   --accent-soft: rgba(94, 234, 212, 0.12);
   --green: #34d399;
   --red: #f87171;
+  --amber: #fbbf24;
   --radius: 18px;
   --radius-sm: 13px;
   --shadow: 0 1px 0 rgba(255, 255, 255, 0.03) inset, 0 24px 70px -38px rgba(0, 0, 0, 0.9);
@@ -59,6 +60,7 @@ html[data-theme="light"] {
   --accent-soft: rgba(15, 118, 110, 0.10);
   --green: #047857;
   --red: #b91c1c;
+  --amber: #b45309;
   --shadow: 0 1px 2px rgba(16, 24, 40, 0.05), 0 22px 55px -34px rgba(16, 24, 40, 0.30);
 }
 *, *::before, *::after { box-sizing: border-box; }
@@ -389,6 +391,56 @@ th.numeric { text-align: right; }
 }
 .quality-row span:last-child { color: var(--faint); font-variant-numeric: tabular-nums; }
 .quality-note-long { margin: 12px 0 0; color: var(--faint); font-size: 0.78rem; line-height: 1.6; overflow-wrap: anywhere; }
+.news-banner { padding: clamp(16px, 2.4vw, 24px); }
+.news-banner-top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 14px; }
+.news-banner-top .eyebrow { margin: 0; }
+.news-banner-next { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; margin-top: 10px; }
+.news-banner-next strong { font-size: clamp(1.02rem, 1vw + 0.82rem, 1.28rem); }
+.banner-label { color: var(--faint); font-size: 0.7rem; font-weight: 650; letter-spacing: 0.08em; text-transform: uppercase; }
+.countdown {
+  font-family: var(--mono);
+  font-size: 0.82rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--accent);
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--border));
+  background: var(--accent-soft);
+  border-radius: 999px;
+  padding: 3px 9px;
+}
+.major-strip { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 14px; }
+.major-chip { display: inline-flex; align-items: center; gap: 6px; padding: 5px 9px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2); color: var(--muted); font-size: 0.74rem; }
+.major-chip time { color: var(--faint); font-variant-numeric: tabular-nums; }
+.news-item.major { border-color: color-mix(in srgb, var(--amber) 38%, var(--border)); }
+.news-head { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
+.news-title { font-weight: 650; }
+.news-time { margin-left: auto; color: var(--faint); font-size: 0.72rem; font-variant-numeric: tabular-nums; }
+.news-values { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 9px; }
+.news-explain { display: grid; gap: 7px; margin-top: 12px; }
+.explain-row { display: grid; gap: 2px; color: var(--muted); font-size: 0.82rem; line-height: 1.55; }
+.explain-label { color: var(--faint); font-size: 0.66rem; font-weight: 650; letter-spacing: 0.07em; text-transform: uppercase; }
+.badge.impact-high { border-color: color-mix(in srgb, var(--red) 38%, var(--border)); background: color-mix(in srgb, var(--red) 11%, transparent); color: var(--red); }
+.badge.impact-medium { border-color: color-mix(in srgb, var(--amber) 40%, var(--border)); background: color-mix(in srgb, var(--amber) 12%, transparent); color: var(--amber); }
+.badge.impact-low, .badge.impact-holiday { color: var(--muted); }
+.badge.major { border-color: color-mix(in srgb, var(--amber) 40%, var(--border)); background: color-mix(in srgb, var(--amber) 12%, transparent); color: var(--amber); }
+.heatmap-meta { display: flex; flex-wrap: wrap; gap: 7px; margin-bottom: 14px; }
+.breadth-read { margin: 0 0 14px; color: var(--muted); font-size: 0.86rem; line-height: 1.6; }
+.heatmap-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.coin {
+  min-width: 0;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface-2);
+  overflow: hidden;
+}
+.coin-top { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; }
+.coin-symbol { font-weight: 700; font-size: 0.82rem; letter-spacing: 0.01em; }
+.coin-change { font-size: 0.76rem; font-weight: 650; font-variant-numeric: tabular-nums; }
+.coin-name { margin-top: 2px; overflow: hidden; color: var(--faint); font-size: 0.68rem; text-overflow: ellipsis; white-space: nowrap; }
+.coin-price { margin-top: 5px; color: var(--muted); font-family: var(--mono); font-size: 0.72rem; font-variant-numeric: tabular-nums; }
+.coin.up .coin-change { color: var(--green); }
+.coin.down .coin-change { color: var(--red); }
+.coin.flat .coin-change { color: var(--muted); }
 .footer {
   display: flex;
   flex-wrap: wrap;
@@ -403,9 +455,11 @@ th.numeric { text-align: right; }
 @media (min-width: 520px) {
   .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .badge-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .heatmap-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 @media (min-width: 820px) {
   .chart-pair { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(16px, 2vw, 26px); }
+  .heatmap-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 @media (min-width: 900px) {
   .hero { grid-template-columns: minmax(0, 1.45fr) minmax(280px, 0.8fr); }
@@ -415,6 +469,7 @@ th.numeric { text-align: right; }
 @media (min-width: 1180px) {
   .kpi-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
   .badge-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .heatmap-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 }
 @media (max-width: 760px) {
   .table-wrap { padding: 0; overflow: visible; border: 0; background: none; box-shadow: none; }
@@ -468,6 +523,8 @@ th.numeric { text-align: right; }
     <symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5 9-5z"/><path d="m3 13 9 5 9-5"/></symbol>
     <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
     <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></symbol>
+    <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><line x1="16" y1="3" x2="16" y2="7"/><line x1="8" y1="3" x2="8" y2="7"/><line x1="3" y1="11" x2="21" y2="11"/></symbol>
+    <symbol id="i-coins" viewBox="0 0 24 24"><circle cx="9" cy="9" r="5"/><path d="M15.5 5.3a5 5 0 0 1 0 9.4"/><path d="M6 15.5a6 6 0 0 0 11 3"/></symbol>
   </defs>
 </svg>
 <header class="topbar">
@@ -495,12 +552,39 @@ th.numeric { text-align: right; }
     <div class="hero-panel" id="heroPanel"></div>
   </section>
 
+  <section aria-labelledby="majorEventsTitle">
+    <div class="section-head">
+      <svg class="icon" aria-hidden="true"><use href="#i-calendar"></use></svg>
+      <h2 id="majorEventsTitle">Major events this week</h2>
+      <span class="hint" id="majorEventsHint"></span>
+    </div>
+    <div id="majorEventsBanner"></div>
+  </section>
+
   <section aria-labelledby="performanceTitle">
     <div class="section-head">
       <svg class="icon" aria-hidden="true"><use href="#i-activity"></use></svg>
       <h2 id="performanceTitle">Performance</h2>
     </div>
     <div class="kpi-grid" id="kpiGrid"></div>
+  </section>
+
+  <section aria-labelledby="calendarTitle">
+    <div class="section-head">
+      <svg class="icon" aria-hidden="true"><use href="#i-list"></use></svg>
+      <h2 id="calendarTitle">Economic calendar</h2>
+      <span class="hint" id="calendarHint"></span>
+    </div>
+    <div class="stack" id="calendarList"></div>
+  </section>
+
+  <section aria-labelledby="heatmapTitle">
+    <div class="section-head">
+      <svg class="icon" aria-hidden="true"><use href="#i-coins"></use></svg>
+      <h2 id="heatmapTitle">Crypto heatmap</h2>
+      <span class="hint" id="heatmapHint"></span>
+    </div>
+    <div class="card chart-card" id="heatmapPanel"></div>
   </section>
 
   <section aria-labelledby="equityTitle">
@@ -574,6 +658,8 @@ th.numeric { text-align: right; }
   var charts = [];
   var moneyFormatter = new Intl.NumberFormat(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   var numberFormatter = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 });
+  var priceFormatter = new Intl.NumberFormat(undefined, { maximumFractionDigits: 6 });
+  var countdownTimer = null;
 
   function byId(id) { return document.getElementById(id); }
   function esc(value) {
@@ -636,6 +722,177 @@ th.numeric { text-align: right; }
   }
   function emptyState(text) {
     return '<div class="empty">' + esc(text) + "</div>";
+  }
+  function signedPercent(value, digits) {
+    if (value == null || isNaN(value)) return "n/a";
+    var text = Number(value).toFixed(digits == null ? 2 : digits) + "%";
+    return value > 0 ? "+" + text : text;
+  }
+  function impactClass(impact) {
+    var value = String(impact || "").toLowerCase();
+    if (value === "high") return "impact-high";
+    if (value === "medium") return "impact-medium";
+    if (value === "holiday") return "impact-holiday";
+    return "impact-low";
+  }
+  function compactMoney(value) {
+    if (value == null || isNaN(value)) return "n/a";
+    var abs = Math.abs(value);
+    if (abs >= 1e12) return "$" + (value / 1e12).toFixed(2) + "T";
+    if (abs >= 1e9) return "$" + (value / 1e9).toFixed(2) + "B";
+    if (abs >= 1e6) return "$" + (value / 1e6).toFixed(2) + "M";
+    return "$" + moneyFormatter.format(value);
+  }
+  function countdownText(target) {
+    var time = new Date(target).getTime();
+    if (isNaN(time)) return "n/a";
+    var diff = time - Date.now();
+    if (diff <= 0) return "live or passed";
+    var seconds = Math.floor(diff / 1000);
+    var days = Math.floor(seconds / 86400);
+    var hours = Math.floor((seconds % 86400) / 3600);
+    var minutes = Math.floor((seconds % 3600) / 60);
+    var remainder = seconds % 60;
+    if (days > 0) return days + "d " + hours + "h " + minutes + "m";
+    if (hours > 0) return hours + "h " + minutes + "m " + remainder + "s";
+    if (minutes > 0) return minutes + "m " + remainder + "s";
+    return remainder + "s";
+  }
+  function startCountdowns() {
+    var nodes = document.querySelectorAll("[data-countdown]");
+    if (countdownTimer) clearInterval(countdownTimer);
+    if (!nodes.length) return;
+    function tick() {
+      nodes.forEach(function (node) {
+        node.textContent = countdownText(node.getAttribute("data-countdown"));
+      });
+    }
+    tick();
+    countdownTimer = setInterval(tick, 1000);
+  }
+
+  function renderMajorEvents() {
+    var context = DATA.context || {};
+    var events = context.major_events || [];
+    var next = context.next_major;
+    byId("majorEventsHint").textContent = events.length
+      ? events.length + " this week"
+      : "No cached majors";
+    if (!events.length && !next) {
+      byId("majorEventsBanner").innerHTML = emptyState(
+        "No major events are cached for this week yet. Run the context collector to refresh the calendar."
+      );
+      return;
+    }
+    var nextHtml =
+      '<div class="news-banner-next"><span class="banner-label">Next major</span>' +
+      '<span>No upcoming major event in the cached window.</span></div>';
+    if (next) {
+      nextHtml =
+        '<div class="news-banner-next">' +
+        '<span class="banner-label">Next major</span>' +
+        '<strong>' + esc(next.title) + "</strong>" +
+        '<span class="badge ' + impactClass(next.impact) + '">' + esc(next.currency) + " " + esc(next.impact) + "</span>" +
+        '<span class="badge note">' + esc(next.major_kind || "MAJOR") + "</span>" +
+        '<span class="countdown" data-countdown="' + esc(next.scheduled_at) + '">' + esc(countdownText(next.scheduled_at)) + "</span>" +
+        '<time class="news-time" datetime="' + esc(next.scheduled_at) + '">' + esc(shortTime(next.scheduled_at)) + "</time>" +
+        "</div>";
+    }
+    var chips = events.map(function (event) {
+      return '<span class="major-chip">' +
+        '<span class="badge ' + impactClass(event.impact) + '">' + esc(event.currency) + "</span>" +
+        esc(event.major_kind || "MAJOR") +
+        "<time>" + esc(shortTime(event.scheduled_at)) + "</time>" +
+        "</span>";
+    }).join("");
+    byId("majorEventsBanner").innerHTML =
+      '<article class="card news-banner">' +
+      '<div class="news-banner-top"><p class="eyebrow">Scheduled risk</p>' +
+      '<span class="hint">High-impact releases for USD, EUR, GBP and JPY</span></div>' +
+      nextHtml +
+      (chips ? '<div class="major-strip">' + chips + "</div>" : "") +
+      "</article>";
+    startCountdowns();
+  }
+
+  function renderCalendar() {
+    var context = DATA.context || {};
+    var events = context.news || [];
+    byId("calendarHint").textContent = events.length + (events.length === 1 ? " event" : " events");
+    if (!events.length) {
+      var note = (context.notes || [])[0] || "No cached calendar events. Run the context collector.";
+      byId("calendarList").innerHTML = emptyState(note);
+      return;
+    }
+    byId("calendarList").innerHTML = events.map(function (event) {
+      var explanation = event.explanation || {};
+      var forecast = event.forecast || "n/a";
+      var previous = event.previous || "n/a";
+      var major = event.is_major
+        ? '<span class="badge major">MAJOR ' + esc(event.major_kind || "") + "</span>"
+        : "";
+      return '<article class="item news-item' + (event.is_major ? " major" : "") + '">' +
+        '<div class="news-head">' +
+        '<span class="badge ' + impactClass(event.impact) + '">' + esc(event.impact) + "</span>" +
+        '<span class="badge flat">' + esc(event.currency) + "</span>" +
+        '<span class="news-title">' + esc(event.title) + "</span>" +
+        major +
+        '<span class="news-time">' + esc(shortTime(event.scheduled_at)) + "</span>" +
+        "</div>" +
+        '<div class="news-values">' +
+        '<span class="chip">Forecast ' + esc(forecast) + "</span>" +
+        '<span class="chip">Previous ' + esc(previous) + "</span>" +
+        "</div>" +
+        '<div class="news-explain">' +
+        '<div class="explain-row"><span class="explain-label">What it measures</span><span>' + esc(explanation.what_it_measures || "n/a") + "</span></div>" +
+        '<div class="explain-row"><span class="explain-label">Why it moves the currency</span><span>' + esc(explanation.why_it_moves_currency || "n/a") + "</span></div>" +
+        '<div class="explain-row"><span class="explain-label">How to read hot versus cool</span><span>' + esc(explanation.how_to_read || "n/a") + "</span></div>" +
+        '<div class="explain-row"><span class="explain-label">Typical reaction</span><span>' + esc(explanation.typical_reaction || "n/a") + "</span></div>" +
+        "</div>" +
+        "</article>";
+    }).join("");
+  }
+
+  function renderHeatmap() {
+    var context = DATA.context || {};
+    var heatmap = context.heatmap;
+    if (!heatmap || !heatmap.coins || !heatmap.coins.length) {
+      byId("heatmapHint").textContent = "No data";
+      byId("heatmapPanel").innerHTML = emptyState(
+        "No cached crypto snapshot. Run the context collector to fetch CoinGecko."
+      );
+      return;
+    }
+    var coins = heatmap.coins;
+    byId("heatmapHint").textContent = coins.length + " coins, " + shortTime(heatmap.captured_at);
+    var meta = [
+      '<span class="chip">Vs ' + esc(String(heatmap.vs_currency || "usd").toUpperCase()) + "</span>",
+      '<span class="chip">Breadth ' + esc(signedPercent(heatmap.percent_up, 1)) + " up</span>",
+      '<span class="chip">Median 24h ' + esc(signedPercent(heatmap.median_change_24h)) + "</span>",
+      '<span class="chip">Total cap ' + esc(compactMoney(heatmap.total_market_cap)) + "</span>",
+      '<span class="chip">Captured ' + esc(shortTime(heatmap.captured_at)) + "</span>"
+    ].join("");
+    var grid = coins.map(function (coin) {
+      var change = coin.change_24h;
+      var tone = change == null ? "flat" : (change > 0 ? "up" : (change < 0 ? "down" : "flat"));
+      var strength = change == null ? 0 : Math.min(1, Math.abs(change) / 8);
+      var percent = change == null ? 0 : Math.round(10 + strength * 26);
+      var background = change == null
+        ? "var(--surface-2)"
+        : (change > 0
+          ? "color-mix(in srgb, var(--green) " + percent + "%, var(--surface-2))"
+          : "color-mix(in srgb, var(--red) " + percent + "%, var(--surface-2))");
+      return '<article class="coin ' + tone + '" style="background:' + background + '">' +
+        '<div class="coin-top"><span class="coin-symbol">' + esc(coin.symbol) + "</span>" +
+        '<span class="coin-change">' + esc(signedPercent(change)) + "</span></div>" +
+        '<div class="coin-name" title="' + esc(coin.name) + '">' + esc(coin.name) + "</div>" +
+        '<div class="coin-price">' + esc(coin.current_price == null ? "n/a" : "$" + priceFormatter.format(coin.current_price)) + "</div>" +
+        "</article>";
+    }).join("");
+    byId("heatmapPanel").innerHTML =
+      '<div class="heatmap-meta">' + meta + "</div>" +
+      '<p class="breadth-read">' + esc(heatmap.breadth_read || "No breadth read.") + "</p>" +
+      '<div class="heatmap-grid">' + grid + "</div>";
   }
 
   function renderHeader() {
@@ -1077,7 +1334,10 @@ th.numeric { text-align: right; }
 
   function init() {
     renderHeader();
+    renderMajorEvents();
     renderKpis();
+    renderCalendar();
+    renderHeatmap();
     renderTrades();
     renderBreakdownShell();
     renderRejected();

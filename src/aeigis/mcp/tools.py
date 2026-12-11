@@ -469,12 +469,16 @@ def build_default_tools(
 ) -> AeigisTools:
     """Build tools with environment-backed adapters and pinned engine configs."""
     from aeigis.config.settings import load_settings
+    from aeigis.context.config import risk_config_from_settings
 
     settings = load_settings()
+    pinned_risk = risk_config
+    if pinned_risk is None:
+        pinned_risk = risk_config_from_settings(settings)
     return AeigisTools(
         adapter_factory=build_default_adapter_factory(settings),
         smc_config=smc_config,
-        risk_config=risk_config,
+        risk_config=pinned_risk,
         kill_switch=_env_kill_switch(),
         max_age_periods=settings.freshness_max_age_periods,
     )

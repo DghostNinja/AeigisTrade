@@ -27,6 +27,16 @@ def _get(name: str, default: Optional[str] = None) -> Optional[str]:
     return value.strip()
 
 
+def _get_list(name: str, default: tuple[str, ...]) -> tuple[str, ...]:
+    raw = _get(name)
+    if raw is None:
+        return default
+    values = tuple(
+        part.strip().upper() for part in raw.split(",") if part.strip()
+    )
+    return values or default
+
+
 @dataclass(frozen=True)
 class Settings:
     oanda_api_token: Optional[str] = field(default=None, repr=False)
@@ -46,6 +56,12 @@ class Settings:
     http_timeout_seconds: float = 15.0
     freshness_max_age_periods: int = 3
     max_retries: int = 3
+    news_filter_enabled: bool = False
+    news_window_minutes: int = 30
+    news_min_impact: str = "High"
+    news_currencies: tuple[str, ...] = ("USD", "EUR", "GBP", "JPY")
+    heatmap_top_n: int = 25
+    coingecko_vs: str = "usd"
 
     @property
     def oanda_configured(self) -> bool:
@@ -75,6 +91,12 @@ class Settings:
             "http_timeout_seconds": self.http_timeout_seconds,
             "freshness_max_age_periods": self.freshness_max_age_periods,
             "max_retries": self.max_retries,
+            "news_filter_enabled": self.news_filter_enabled,
+            "news_window_minutes": self.news_window_minutes,
+            "news_min_impact": self.news_min_impact,
+            "news_currencies": list(self.news_currencies),
+            "heatmap_top_n": self.heatmap_top_n,
+            "coingecko_vs": self.coingecko_vs,
         }
 
 
@@ -115,4 +137,15 @@ def load_settings(env_file: str | Path | None = None) -> Settings:
         http_timeout_seconds=float(_get("HTTP_TIMEOUT_SECONDS", "15") or 15),
         freshness_max_age_periods=int(_get("FRESHNESS_MAX_AGE_PERIODS", "3") or 3),
         max_retries=int(_get("MAX_RETRIES", "3") or 3),
+        news_filter_enabled=(
+            _get("NEWS_FILTER_ENABLED", "false") or "false"
+        ).lower()
+        in {"1", "true", "yes", "on"},
+        news_window_minutes=int(_get("NEWS_WINDOW_MINUTES", "30") or 30),
+        news_min_impact=(_get("NEWS_MIN_IMPACT", "High") or "High").title(),
+        news_currencies=_get_list(
+            "NEWS_CURRENCIES", ("USD", "EUR", "GBP", "JPY")
+        ),
+        heatmap_top_n=int(_get("HEATMAP_TOP_N", "25") or 25),
+        coingecko_vs=(_get("COINGECKO_VS", "usd") or "usd").lower(),
     )

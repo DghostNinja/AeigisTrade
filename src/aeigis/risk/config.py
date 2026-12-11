@@ -116,6 +116,9 @@ class RiskConfig(BaseModel):
     min_liquidation_distance_multiple: Decimal = Decimal("2")
     margin_buffer_pct: Decimal = Decimal("20")
     trading_sessions: tuple[SessionWindow, ...] = ()
+    news_filter_enabled: bool = False
+    news_window_minutes: int = Field(default=30, ge=0, le=1440)
+    news_min_impact: str = "High"
 
     @field_validator(
         "risk_per_trade_pct",
@@ -130,6 +133,14 @@ class RiskConfig(BaseModel):
     @classmethod
     def _decimal_fields(cls, value: object) -> Decimal:
         return Decimal(str(value))
+
+    @field_validator("news_min_impact")
+    @classmethod
+    def _validate_news_impact(cls, value: object) -> str:
+        text = str(value or "").strip().title()
+        if text not in {"Low", "Medium", "High"}:
+            raise ValueError("news_min_impact must be Low, Medium or High")
+        return text
 
     @field_validator("correlation_groups")
     @classmethod

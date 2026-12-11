@@ -16,6 +16,7 @@ from aeigis.contracts.enums import Side, Venue
 from aeigis.contracts.market import SymbolSpec
 from aeigis.contracts.timestamps import ensure_utc
 from aeigis.risk.enums import CheckSeverity, RiskOutcome
+from aeigis.risk.news import NewsEvent
 
 
 class _FrozenModel(BaseModel):
@@ -64,6 +65,7 @@ class RiskRequest(_FrozenModel):
     market_data_time: Optional[datetime] = None
     data_complete: bool = True
     kill_switch: bool = False
+    news_events: tuple[NewsEvent, ...] = ()
 
     @field_validator(
         "entry_price",

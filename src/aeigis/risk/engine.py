@@ -14,6 +14,7 @@ from aeigis.contracts.enums import Side
 from aeigis.risk.config import RiskConfig
 from aeigis.risk.enums import CheckSeverity, RiskOutcome
 from aeigis.risk.hashing import stable_hash
+from aeigis.risk.news import instrument_currencies, news_risk
 from aeigis.risk.models import (
     ExposureSnapshot,
     RiskCheck,
@@ -146,6 +147,32 @@ def evaluate(
         else "market data marked incomplete",
         observed=str(request.data_complete),
         limit="True",
+    )
+
+    if cfg.news_filter_enabled:
+        news_result = news_risk(
+            request.news_events,
+            instrument_currencies(request.symbol),
+            request.session_time,
+            window_minutes=cfg.news_window_minutes,
+            min_impact=cfg.news_min_impact,
+        )
+        news_ok = not news_result.blocked
+        news_detail = news_result.detail
+    else:
+        news_ok = True
+        news_detail = "news filter disabled by config"
+    add(
+        "NEWS_RISK",
+        "No blocking economic-calendar event in the trade window",
+        news_ok,
+        news_detail,
+        observed=(
+            "blocked" if not news_ok else "clear"
+        ),
+        limit=(
+            f"{cfg.news_min_impact} within +/-{cfg.news_window_minutes} minutes"
+        ),
     )
 
     session_ok, session_detail = _session_allowed(cfg, request.session_time)
@@ -681,6 +708,9 @@ def evaluate(
         "max_drawdown_pct": str(cfg.max_drawdown_pct),
         "max_data_age_seconds": str(cfg.max_data_age_seconds),
         "max_consecutive_losses": str(cfg.max_consecutive_losses),
+        "news_filter_enabled": str(cfg.news_filter_enabled).lower(),
+        "news_window_minutes": str(cfg.news_window_minutes),
+        "news_min_impact": cfg.news_min_impact,
         "trading_sessions": (
             ";".join(
                 f"{window.start}-{window.end}"

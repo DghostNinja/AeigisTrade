@@ -27,6 +27,8 @@ src/aeigis/
   risk/        independent risk engine and structured risk decisions
   backtest/    bar-by-bar simulation, execution model, metrics, walk-forward splits, reports
   forward/     paper trading, forward journal, divergence and drift detection
+  context/     economic calendar, curated explanations and crypto breadth
+  dashboard/   read only self contained HTML journal and market-context panels
   mcp/         MCP server exposing the engines as tools
   config/      environment driven settings, secrets redacted
 ```
@@ -83,8 +85,10 @@ Build the read only dashboard from the local journal and report JSON:
 .venv/bin/python -m aeigis.dashboard --db data/paper3d.db --out dashboard.html
 ```
 
-It writes one self contained `dashboard.html` and never places orders. See
-`src/aeigis/dashboard/README.md` for options.
+It writes one self contained `dashboard.html` and never places orders. Add
+`--fetch` to pull the live economic calendar and crypto heatmap first. You can
+also run `.venv/bin/python -m aeigis.context collect --db data/paper3d.db`
+directly. See `src/aeigis/dashboard/README.md` for options.
 
 ## MCP tools
 
