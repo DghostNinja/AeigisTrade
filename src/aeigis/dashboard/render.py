@@ -1,0 +1,1125 @@
+"""Self contained HTML renderer for the read only forward dashboard."""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any
+
+_HTML = r"""<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<title>Aeigis forward journal</title>
+<script>
+try {
+  if (localStorage.getItem("aeigis-theme") === "light") {
+    document.documentElement.dataset.theme = "light";
+  }
+} catch (error) {}
+</script>
+<style>
+:root {
+  color-scheme: dark;
+  --bg: #0a0c10;
+  --bg-elev: #101319;
+  --surface: #14181f;
+  --surface-2: #191e26;
+  --border: #252b35;
+  --border-strong: #343c48;
+  --text: #e8ebf0;
+  --muted: #9aa4b2;
+  --faint: #737d8c;
+  --accent: #5eead4;
+  --accent-contrast: #052b27;
+  --accent-soft: rgba(94, 234, 212, 0.12);
+  --green: #34d399;
+  --red: #f87171;
+  --radius: 18px;
+  --radius-sm: 13px;
+  --shadow: 0 1px 0 rgba(255, 255, 255, 0.03) inset, 0 24px 70px -38px rgba(0, 0, 0, 0.9);
+  --font: "Inter", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --maxw: 1260px;
+}
+html[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f5f7f9;
+  --bg-elev: #ffffff;
+  --surface: #ffffff;
+  --surface-2: #f0f3f6;
+  --border: #e1e6ec;
+  --border-strong: #cbd3de;
+  --text: #141a22;
+  --muted: #556173;
+  --faint: #778396;
+  --accent: #0f766e;
+  --accent-contrast: #ffffff;
+  --accent-soft: rgba(15, 118, 110, 0.10);
+  --green: #047857;
+  --red: #b91c1c;
+  --shadow: 0 1px 2px rgba(16, 24, 40, 0.05), 0 22px 55px -34px rgba(16, 24, 40, 0.30);
+}
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font);
+  font-size: clamp(14px, 0.22vw + 13.4px, 16px);
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: radial-gradient(1100px 520px at 8% -10%, var(--accent-soft), transparent 62%);
+}
+a { color: var(--accent); }
+button { font: inherit; }
+::selection { background: var(--accent-soft); color: var(--text); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.sprite { position: absolute; width: 0; height: 0; overflow: hidden; }
+.icon {
+  width: 1.12em;
+  height: 1.12em;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vertical-align: -0.14em;
+}
+.skip {
+  position: absolute;
+  left: -9999px;
+  top: 8px;
+  z-index: 100;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--accent);
+  color: var(--accent-contrast);
+  font-weight: 650;
+  text-decoration: none;
+}
+.skip:focus { left: 12px; }
+.wrap {
+  width: 100%;
+  max-width: var(--maxw);
+  margin-inline: auto;
+  padding-inline: clamp(14px, 3vw, 40px);
+}
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg);
+  background: color-mix(in srgb, var(--bg) 84%, transparent);
+  backdrop-filter: blur(14px);
+}
+.topbar-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding-block: 11px;
+}
+.brand { display: flex; align-items: center; gap: 11px; min-width: 0; }
+.mark {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  background: var(--accent);
+  color: var(--accent-contrast);
+  box-shadow: 0 10px 30px -18px var(--accent);
+}
+.mark .icon { width: 21px; height: 21px; stroke-width: 2; }
+.brand-text { min-width: 0; }
+.brand-text strong { display: block; font-size: 0.94rem; letter-spacing: 0.01em; }
+.brand-text span { display: block; color: var(--faint); font-size: 0.72rem; letter-spacing: 0.05em; text-transform: uppercase; }
+.top-meta { display: flex; align-items: center; gap: 8px; }
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 550;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.chip .icon { color: var(--accent); }
+.chip.session { font-family: var(--mono); font-size: 0.69rem; }
+.chip.symbols { max-width: 260px; }
+.icon-button {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--muted);
+  cursor: pointer;
+  transition: color 0.15s ease, border-color 0.15s ease, background-color 0.15s ease;
+}
+.icon-button:hover { color: var(--text); border-color: var(--border-strong); background: var(--surface-2); }
+.icon-button .icon { width: 18px; height: 18px; }
+.sun { display: none; }
+html[data-theme="light"] .sun { display: block; }
+html[data-theme="light"] .moon { display: none; }
+main {
+  display: grid;
+  gap: clamp(30px, 4vw, 58px);
+  padding-block: clamp(26px, 4vw, 58px) clamp(40px, 6vw, 84px);
+}
+section { min-width: 0; scroll-margin-top: 80px; }
+.hero {
+  display: grid;
+  grid-template-columns: 1fr;
+  align-items: end;
+  gap: clamp(20px, 3vw, 32px);
+}
+.eyebrow {
+  margin: 0 0 10px;
+  color: var(--accent);
+  font-size: clamp(0.68rem, 0.18vw + 0.64rem, 0.78rem);
+  font-weight: 650;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+h1 {
+  margin: 0;
+  font-size: clamp(1.9rem, 4.5vw, 3.45rem);
+  font-weight: 680;
+  letter-spacing: -0.035em;
+  line-height: 1.03;
+  text-wrap: balance;
+}
+.lede {
+  max-width: 64ch;
+  margin: 14px 0 0;
+  color: var(--muted);
+  font-size: clamp(0.95rem, 0.22vw + 0.9rem, 1.06rem);
+}
+.hero-panel { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-start; }
+.section-head { display: flex; align-items: center; gap: 10px; margin-bottom: clamp(12px, 1.8vw, 18px); }
+.section-head > .icon { color: var(--accent); width: 1.2rem; height: 1.2rem; }
+.section-head h2 { margin: 0; font-size: clamp(1.02rem, 0.36vw + 0.92rem, 1.18rem); letter-spacing: -0.01em; }
+.hint { margin-left: auto; color: var(--faint); font-size: 0.78rem; font-variant-numeric: tabular-nums; text-align: right; }
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+.kpi-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: clamp(10px, 1.4vw, 15px);
+}
+.kpi { min-width: 0; padding: clamp(15px, 1.8vw, 20px); }
+.kpi-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-weight: 650;
+  letter-spacing: 0.045em;
+  text-transform: uppercase;
+}
+.kpi-top .icon { color: var(--accent); }
+.kpi-value {
+  margin-top: 11px;
+  font-size: clamp(1.25rem, 1vw + 0.94rem, 1.68rem);
+  font-weight: 690;
+  letter-spacing: -0.025em;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.kpi-sub {
+  margin-top: 6px;
+  overflow: hidden;
+  color: var(--faint);
+  font-size: 0.74rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.positive { color: var(--green); }
+.negative { color: var(--red); }
+.neutral { color: var(--text); }
+.chart-card { padding: clamp(12px, 1.8vw, 20px); }
+.chart {
+  position: relative;
+  width: 100%;
+  height: clamp(230px, 34vw, 380px);
+  min-height: 230px;
+}
+.chart.small { height: clamp(195px, 25vw, 270px); min-height: 195px; }
+.chart svg { display: block; width: 100%; height: 100%; }
+.chart-empty {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  min-height: 160px;
+  border: 1px dashed var(--border);
+  border-radius: 12px;
+  color: var(--faint);
+  font-size: 0.84rem;
+  text-align: center;
+}
+.breakdown-grid { display: grid; gap: clamp(14px, 2vw, 22px); }
+.dimension { padding: clamp(14px, 2vw, 22px); }
+.dimension-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+.dimension-head h3 { margin: 0; font-size: 0.95rem; letter-spacing: 0.01em; }
+.dimension-head span { color: var(--faint); font-size: 0.76rem; }
+.chart-pair { display: grid; grid-template-columns: 1fr; gap: 14px; }
+.chart-block { min-width: 0; }
+.chart-block h4 {
+  margin: 0 0 8px;
+  color: var(--muted);
+  font-size: 0.7rem;
+  font-weight: 650;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.table-wrap { padding: clamp(6px, 1vw, 10px); overflow-x: auto; }
+table { width: 100%; min-width: 840px; border-collapse: collapse; font-size: 0.84rem; }
+caption { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+thead th {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
+  color: var(--faint);
+  font-size: 0.68rem;
+  font-weight: 650;
+  letter-spacing: 0.075em;
+  text-align: left;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+tbody td { padding: 13px 12px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+tbody tr:last-child td { border-bottom: 0; }
+tbody tr:hover { background: var(--surface-2); }
+.numeric { text-align: right; font-variant-numeric: tabular-nums; }
+th.numeric { text-align: right; }
+.sym { font-weight: 650; }
+.mono { font-family: var(--mono); font-size: 0.8rem; }
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: 0.71rem;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.badge.win, .badge.long, .badge.ok {
+  border-color: color-mix(in srgb, var(--green) 35%, var(--border));
+  background: color-mix(in srgb, var(--green) 10%, transparent);
+  color: var(--green);
+}
+.badge.loss, .badge.short, .badge.bad {
+  border-color: color-mix(in srgb, var(--red) 35%, var(--border));
+  background: color-mix(in srgb, var(--red) 10%, transparent);
+  color: var(--red);
+}
+.badge.open, .badge.note {
+  border-color: color-mix(in srgb, var(--accent) 35%, var(--border));
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.badge.flat { color: var(--muted); }
+.stack { display: grid; gap: 12px; }
+.item { padding: clamp(14px, 2vw, 18px); background: var(--surface); border: 1px solid var(--border); border-radius: 16px; box-shadow: var(--shadow); }
+.item-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.item-title { font-weight: 650; }
+.item-time { margin-left: auto; color: var(--faint); font-size: 0.74rem; font-variant-numeric: tabular-nums; }
+.item-body { margin: 10px 0 0; color: var(--muted); font-size: 0.85rem; line-height: 1.6; overflow-wrap: anywhere; }
+.item-meta { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.item-meta .chip { padding: 4px 8px; font-size: 0.71rem; }
+.empty {
+  padding: clamp(20px, 3vw, 30px);
+  border: 1px dashed var(--border-strong);
+  border-radius: 16px;
+  background: var(--surface);
+  color: var(--faint);
+  font-size: 0.86rem;
+  text-align: center;
+}
+.badge-grid { display: grid; grid-template-columns: 1fr; gap: 12px; }
+.quality { padding: clamp(14px, 1.8vw, 18px); }
+.quality-top { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 0.72rem; font-weight: 650; letter-spacing: 0.045em; text-transform: uppercase; }
+.quality-top .icon { color: var(--accent); }
+.quality-value { margin-top: 10px; font-size: clamp(1.2rem, 0.8vw + 0.98rem, 1.5rem); font-weight: 680; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.quality-note { margin-top: 5px; color: var(--faint); font-size: 0.74rem; }
+.quality-detail { margin-top: 14px; }
+.quality-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px 16px;
+  padding: 9px 0;
+  border-top: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+.quality-row span:last-child { color: var(--faint); font-variant-numeric: tabular-nums; }
+.quality-note-long { margin: 12px 0 0; color: var(--faint); font-size: 0.78rem; line-height: 1.6; overflow-wrap: anywhere; }
+.footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px 18px;
+  padding-top: 18px;
+  border-top: 1px solid var(--border);
+  color: var(--faint);
+  font-size: 0.76rem;
+}
+.noscript { margin: 20px 0; padding: 16px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); color: var(--muted); }
+@media (min-width: 520px) {
+  .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .badge-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (min-width: 820px) {
+  .chart-pair { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(16px, 2vw, 26px); }
+}
+@media (min-width: 900px) {
+  .hero { grid-template-columns: minmax(0, 1.45fr) minmax(280px, 0.8fr); }
+  .hero-panel { justify-content: flex-end; }
+  .kpi-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (min-width: 1180px) {
+  .kpi-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .badge-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@media (max-width: 760px) {
+  .table-wrap { padding: 0; overflow: visible; border: 0; background: none; box-shadow: none; }
+  table { display: block; min-width: 0; }
+  thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  tbody { display: grid; gap: 12px; }
+  tbody tr { display: block; padding: 14px 16px; border: 1px solid var(--border); border-radius: 16px; background: var(--surface); box-shadow: var(--shadow); }
+  tbody td { display: flex; align-items: baseline; justify-content: space-between; gap: 18px; padding: 5px 0; border: 0; text-align: right; }
+  tbody td::before {
+    content: attr(data-label);
+    flex: none;
+    color: var(--faint);
+    font-size: 0.7rem;
+    font-weight: 650;
+    letter-spacing: 0.06em;
+    text-align: left;
+    text-transform: uppercase;
+  }
+  tbody td[data-label="Symbol"] { padding-bottom: 9px; font-size: 1rem; }
+  tbody td[data-label="Symbol"]::before { display: none; }
+  tbody td[data-label="Symbol"] { justify-content: flex-start; text-align: left; }
+  tbody td:last-child { padding-bottom: 0; }
+  tbody tr:hover { background: var(--surface); }
+}
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after { transition: none !important; animation: none !important; }
+}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<svg class="sprite" aria-hidden="true">
+  <defs>
+    <symbol id="i-mark" viewBox="0 0 24 24"><path d="M4 19 12 4l8 15"/><path d="M7.5 13h9"/></symbol>
+    <symbol id="i-activity" viewBox="0 0 24 24"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></symbol>
+    <symbol id="i-trend" viewBox="0 0 24 24"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></symbol>
+    <symbol id="i-list" viewBox="0 0 24 24"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></symbol>
+    <symbol id="i-bars" viewBox="0 0 24 24"><line x1="12" y1="20" x2="12" y2="10"/><line x1="18" y1="20" x2="18" y2="4"/><line x1="6" y1="20" x2="6" y2="16"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><line x1="16" y1="16" x2="21" y2="21"/></symbol>
+    <symbol id="i-db" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v6c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 11v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/></symbol>
+    <symbol id="i-wallet" viewBox="0 0 24 24"><path d="M20 7H5a2 2 0 0 1 0-4h13v4"/><path d="M3 5v14a2 2 0 0 0 2 2h15V7"/><path d="M16 13h.01"/></symbol>
+    <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></symbol>
+    <symbol id="i-down" viewBox="0 0 24 24"><polyline points="23 18 13.5 8.5 8.5 13.5 1 6"/><polyline points="17 18 23 18 23 12"/></symbol>
+    <symbol id="i-scale" viewBox="0 0 24 24"><path d="M12 3v18"/><path d="M5 7h14"/><path d="M5 7 2 14h6L5 7z"/><path d="M19 7l-3 7h6l-3-7z"/></symbol>
+    <symbol id="i-r" viewBox="0 0 24 24"><path d="M6 20V5h7a4 4 0 0 1 0 8H6"/><path d="m13 13 5 7"/></symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24"><path d="M10.3 4.3 2.5 18a2 2 0 0 0 1.7 3h15.6a2 2 0 0 0 1.7-3L13.7 4.3a2 2 0 0 0-3.4 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m20 6-11 11-5-5"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></symbol>
+    <symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5 9-5z"/><path d="m3 13 9 5 9-5"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></symbol>
+  </defs>
+</svg>
+<header class="topbar">
+  <div class="wrap topbar-inner">
+    <div class="brand">
+      <span class="mark"><svg class="icon" aria-hidden="true"><use href="#i-mark"></use></svg></span>
+      <span class="brand-text"><strong>Aeigis</strong><span>Forward journal</span></span>
+    </div>
+    <div class="top-meta">
+      <span class="chip" id="modeChip"></span>
+      <button class="icon-button" id="themeToggle" type="button" aria-label="Switch to light theme">
+        <svg class="icon moon" aria-hidden="true"><use href="#i-moon"></use></svg>
+        <svg class="icon sun" aria-hidden="true"><use href="#i-sun"></use></svg>
+      </button>
+    </div>
+  </div>
+</header>
+<main id="main" class="wrap">
+  <section class="hero" aria-labelledby="pageTitle">
+    <div>
+      <p class="eyebrow">Read only paper record</p>
+      <h1 id="pageTitle">Forward test dashboard</h1>
+      <p class="lede" id="lede"></p>
+    </div>
+    <div class="hero-panel" id="heroPanel"></div>
+  </section>
+
+  <section aria-labelledby="performanceTitle">
+    <div class="section-head">
+      <svg class="icon" aria-hidden="true"><use href="#i-activity"></use></svg>
+      <h2 id="performanceTitle">Performance</h2>
+    </div>
+    <div class="kpi-grid" id="kpiGrid"></div>
+  </section>
+
+  <section aria-labelledby="equityTitle">
+    <div class="section-head">
+      <svg class="icon" aria-hidden="true"><use href="#i-trend"></use></svg>
+      <h2 id="equityTitle">Equity curve</h2>
+      <span class="hint" id="equityRange"></span>
+    </div>
+    <article class="card chart-card">
+      <div class="chart" id="equityChart" role="img" aria-label="Equity curve"></div>
+    </article>
+  </section>
+
+  <section aria-labelledby="tradesTitle">
+    <div class="section-head">
+      <svg class="icon" aria-hidden="true"><use href="#i-list"></use></svg>
+      <h2 id="tradesTitle">Trades</h2>
+      <span class="hint" id="tradesHint"></span>
+    </div>
+    <div id="tradesArea"></div>
+  </section>
+
+  <section aria-labelledby="breakdownTitle">
+    <div class="section-head">
+      <svg class="icon" aria-hidden="true"><use href="#i-bars"></use></svg>
+      <h2 id="breakdownTitle">Breakdowns</h2>
+    </div>
+    <div class="breakdown-grid" id="breakdownGrid"></div>
+  </section>
+
+  <section aria-labelledby="rejectedTitle">
+    <div class="section-head">
+      <svg class="icon" aria-hidden="true"><use href="#i-x"></use></svg>
+      <h2 id="rejectedTitle">Rejected setups</h2>
+      <span class="hint" id="rejectedHint"></span>
+    </div>
+    <div class="stack" id="rejectedList"></div>
+  </section>
+
+  <section aria-labelledby="missedTitle">
+    <div class="section-head">
+      <svg class="icon" aria-hidden="true"><use href="#i-search"></use></svg>
+      <h2 id="missedTitle">Missed opportunities</h2>
+      <span class="hint" id="missedHint"></span>
+    </div>
+    <div class="stack" id="missedList"></div>
+  </section>
+
+  <section aria-labelledby="qualityTitle">
+    <div class="section-head">
+      <svg class="icon" aria-hidden="true"><use href="#i-db"></use></svg>
+      <h2 id="qualityTitle">Data quality</h2>
+    </div>
+    <div class="badge-grid" id="qualityGrid"></div>
+    <div class="quality-detail" id="qualityDetail"></div>
+  </section>
+
+  <footer class="footer">
+    <span id="footerSource">Source</span>
+    <span id="footerGenerated"></span>
+  </footer>
+</main>
+<noscript><div class="wrap noscript">This dashboard needs JavaScript to show the journal data and charts.</div></noscript>
+<script id="dashboard-data" type="application/json">__DATA_JSON__</script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+<script>
+(function () {
+  "use strict";
+  var DATA = JSON.parse(document.getElementById("dashboard-data").textContent);
+  var root = document.documentElement;
+  var charts = [];
+  var moneyFormatter = new Intl.NumberFormat(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  var numberFormatter = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 });
+
+  function byId(id) { return document.getElementById(id); }
+  function esc(value) {
+    return String(value == null ? "" : value).replace(/[&<>"']/g, function (char) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[char];
+    });
+  }
+  function css(name) {
+    return getComputedStyle(root).getPropertyValue(name).trim();
+  }
+  function money(value) {
+    return value == null || isNaN(value) ? "n/a" : moneyFormatter.format(value);
+  }
+  function signedMoney(value) {
+    if (value == null || isNaN(value)) return "n/a";
+    var sign = value > 0 ? "+" : "";
+    return sign + moneyFormatter.format(value);
+  }
+  function percentFromRatio(value) {
+    return value == null || isNaN(value) ? "n/a" : (value * 100).toFixed(1) + "%";
+  }
+  function percentValue(value) {
+    return value == null || isNaN(value) ? "n/a" : Number(value).toFixed(2) + "%";
+  }
+  function number(value, digits) {
+    if (value == null || isNaN(value)) return "n/a";
+    return Number(value).toFixed(digits == null ? 2 : digits);
+  }
+  function rValue(value) {
+    return value == null || isNaN(value) ? "n/a" : Number(value).toFixed(2) + " R";
+  }
+  function tone(value) {
+    if (value == null || isNaN(value) || value === 0) return "neutral";
+    return value > 0 ? "positive" : "negative";
+  }
+  function shortTime(value) {
+    if (!value) return "n/a";
+    var date = new Date(value);
+    if (isNaN(date.getTime())) return String(value);
+    return date.toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+  }
+  function fullTime(value) {
+    if (!value) return "n/a";
+    var date = new Date(value);
+    if (isNaN(date.getTime())) return String(value);
+    return date.toLocaleString(undefined, { year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+  }
+  function truncate(value, size) {
+    var text = String(value == null ? "" : value);
+    return text.length > size ? text.slice(0, size - 3) + "..." : text;
+  }
+  function sideClass(side) {
+    var value = String(side || "").toUpperCase();
+    if (value === "LONG" || value === "BUY") return "long";
+    if (value === "SHORT" || value === "SELL") return "short";
+    return "";
+  }
+  function outcomeClass(outcome) {
+    return { WIN: "win", LOSS: "loss", OPEN: "open", FLAT: "flat" }[String(outcome || "").toUpperCase()] || "";
+  }
+  function emptyState(text) {
+    return '<div class="empty">' + esc(text) + "</div>";
+  }
+
+  function renderHeader() {
+    var meta = DATA.meta;
+    var windowText = meta.data_start && meta.data_end
+      ? shortTime(meta.data_start) + " to " + shortTime(meta.data_end)
+      : "Data window not recorded";
+    var lede = meta.classification || "Forward paper session from local SQLite journal and report JSON.";
+    byId("lede").textContent = lede;
+    byId("modeChip").innerHTML = '<svg class="icon" aria-hidden="true"><use href="#i-clock"></use></svg>' + esc(meta.mode);
+    var chips = [
+      ['<svg class="icon" aria-hidden="true"><use href="#i-layers"></use></svg>', meta.status],
+      ['<svg class="icon" aria-hidden="true"><use href="#i-target"></use></svg>', meta.symbols.join(", ") || "No symbols"],
+      ['<svg class="icon" aria-hidden="true"><use href="#i-clock"></use></svg>', windowText]
+    ];
+    var html = chips.map(function (item) {
+      return '<span class="chip">' + item[0] + esc(item[1]) + "</span>";
+    }).join("");
+    html += '<span class="chip session" title="' + esc(meta.session_id) + '">' + esc(truncate(meta.session_id, 34)) + "</span>";
+    byId("heroPanel").innerHTML = html;
+  }
+
+  function renderKpis() {
+    var k = DATA.kpis;
+    var items = [
+      { icon: "i-wallet", label: "Net P&L", value: signedMoney(k.net_pnl), cls: tone(k.net_pnl), sub: k.wins + " wins, " + k.losses + " losses" },
+      { icon: "i-target", label: "Win rate", value: percentFromRatio(k.win_rate), cls: "neutral", sub: k.wins + " of " + k.trades + " closed" },
+      { icon: "i-list", label: "Trades", value: String(k.trades), cls: "neutral", sub: k.open_trades ? k.open_trades + " open" : "closed trades" },
+      { icon: "i-down", label: "Max drawdown", value: percentValue(k.max_drawdown_pct), cls: "negative", sub: money(k.max_drawdown) + " amount" },
+      { icon: "i-scale", label: "Profit factor", value: k.profit_factor == null ? "n/a" : number(k.profit_factor), cls: tone(k.profit_factor), sub: "gross profit / gross loss" },
+      { icon: "i-r", label: "Average R", value: rValue(k.avg_r), cls: tone(k.avg_r), sub: "closed trades" }
+    ];
+    byId("kpiGrid").innerHTML = items.map(function (item) {
+      return '<article class="card kpi">' +
+        '<div class="kpi-top"><svg class="icon" aria-hidden="true"><use href="#' + item.icon + '"></use></svg><span>' + esc(item.label) + "</span></div>" +
+        '<div class="kpi-value ' + item.cls + '">' + esc(item.value) + "</div>" +
+        '<div class="kpi-sub">' + esc(item.sub) + "</div>" +
+        "</article>";
+    }).join("");
+  }
+
+  function renderTrades() {
+    var rows = DATA.trades;
+    byId("tradesHint").textContent = rows.length + (rows.length === 1 ? " trade" : " trades");
+    if (!rows.length) {
+      byId("tradesArea").innerHTML = emptyState("No paper trades recorded for this session.");
+      return;
+    }
+    var body = rows.map(function (trade) {
+      var outcome = esc(trade.outcome) + (trade.exit_reason ? " / " + esc(trade.exit_reason) : "");
+      return "<tr>" +
+        '<td data-label="Symbol"><span class="sym">' + esc(trade.symbol) + "</span></td>" +
+        '<td data-label="Side"><span class="badge ' + sideClass(trade.side) + '">' + esc(trade.side) + "</span></td>" +
+        '<td class="numeric mono" data-label="Entry">' + esc(trade.entry) + "</td>" +
+        '<td class="numeric mono" data-label="SL">' + esc(trade.stop) + "</td>" +
+        '<td class="numeric mono" data-label="TP">' + esc(trade.target) + "</td>" +
+        '<td class="numeric mono" data-label="Size">' + esc(trade.size) + "</td>" +
+        '<td class="numeric" data-label="R">' + esc(rValue(trade.r)) + "</td>" +
+        '<td data-label="Outcome"><span class="badge ' + outcomeClass(trade.outcome) + '">' + outcome + "</span></td>" +
+        '<td data-label="Time"><span title="' + esc(fullTime(trade.time)) + '">' + esc(shortTime(trade.time)) + "</span></td>" +
+        "</tr>";
+    }).join("");
+    byId("tradesArea").innerHTML =
+      '<div class="card table-wrap"><table><caption>Trades</caption>' +
+      "<thead><tr><th>Symbol</th><th>Side</th><th class=\"numeric\">Entry</th><th class=\"numeric\">SL</th><th class=\"numeric\">TP</th><th class=\"numeric\">Size</th><th class=\"numeric\">R</th><th>Outcome</th><th>Time</th></tr></thead>" +
+      "<tbody>" + body + "</tbody></table></div>";
+  }
+
+  function renderBreakdownShell() {
+    var dimensions = [
+      ["symbol", "By symbol"],
+      ["session", "By session"],
+      ["setup", "By setup"]
+    ];
+    byId("breakdownGrid").innerHTML = dimensions.map(function (dimension) {
+      var key = dimension[0];
+      var title = dimension[1];
+      var rows = DATA.breakdowns[key] || [];
+      return '<article class="card dimension">' +
+        '<div class="dimension-head"><h3>' + esc(title) + "</h3><span>" + rows.length + (rows.length === 1 ? " group" : " groups") + "</span></div>" +
+        '<div class="chart-pair">' +
+        '<div class="chart-block"><h4>Win rate</h4><div class="chart small" id="chart-' + key + '-win" role="img" aria-label="' + esc(title) + ' win rate"></div></div>' +
+        '<div class="chart-block"><h4>Average R</h4><div class="chart small" id="chart-' + key + '-r" role="img" aria-label="' + esc(title) + ' average R"></div></div>' +
+        "</div></article>";
+    }).join("");
+  }
+
+  function destroyCharts() {
+    charts.forEach(function (chart) {
+      try { chart.destroy(); } catch (error) {}
+    });
+    charts = [];
+  }
+
+  function emptyChart(holder, text) {
+    holder.innerHTML = '<div class="chart-empty">' + esc(text) + "</div>";
+  }
+
+  function drawBarChart(id, labels, values, type) {
+    var holder = byId(id);
+    if (!holder) return;
+    if (!labels.length) {
+      emptyChart(holder, "No closed trades to group.");
+      return;
+    }
+    var usable = labels.map(function (label) { return truncate(label, 30); });
+    if (typeof Chart === "undefined") {
+      fallbackBars(holder, usable, values, type);
+      return;
+    }
+    holder.innerHTML = "";
+    var canvas = document.createElement("canvas");
+    holder.appendChild(canvas);
+    var border = css("--border");
+    var text = css("--text");
+    var muted = css("--muted");
+    var accent = css("--accent");
+    var green = css("--green");
+    var red = css("--red");
+    var colors = values.map(function (value) {
+      if (value == null) return muted;
+      if (type === "r") return value >= 0 ? green : red;
+      return accent;
+    });
+    var chart = new Chart(canvas, {
+      type: "bar",
+      data: {
+        labels: usable,
+        datasets: [{
+          data: values.map(function (value) { return value == null ? 0 : value; }),
+          backgroundColor: colors,
+          borderColor: colors,
+          borderWidth: 0,
+          borderRadius: 6,
+          borderSkipped: false,
+          barPercentage: 0.72,
+          categoryPercentage: 0.82,
+          maxBarThickness: 22
+        }]
+      },
+      options: {
+        indexAxis: "y",
+        responsive: true,
+        maintainAspectRatio: false,
+        animation: { duration: 420 },
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            displayColors: false,
+            callbacks: {
+              label: function (context) {
+                var value = values[context.dataIndex];
+                if (value == null) return "n/a";
+                return type === "percent" ? Number(value).toFixed(1) + "%" : Number(value).toFixed(2) + " R";
+              }
+            }
+          }
+        },
+        scales: {
+          x: {
+            beginAtZero: true,
+            grid: { color: border, drawBorder: false },
+            border: { display: false },
+            ticks: {
+              color: muted,
+              font: { size: 10 },
+              callback: function (value) { return type === "percent" ? value + "%" : value; }
+            }
+          },
+          y: {
+            grid: { display: false },
+            border: { display: false },
+            ticks: { color: text, font: { size: 11 }, autoSkip: false }
+          }
+        }
+      }
+    });
+    charts.push(chart);
+  }
+
+  function fallbackBars(holder, labels, values, type) {
+    holder.innerHTML = "";
+    var width = Math.max(260, Math.round(holder.clientWidth || 560));
+    var rowHeight = 30;
+    var height = Math.max(170, labels.length * rowHeight + 28);
+    var left = Math.min(150, Math.max(82, Math.round(width * 0.36)));
+    var right = 64;
+    var top = 8;
+    var plotWidth = Math.max(40, width - left - right);
+    var maxValue = type === "percent" ? 100 : 1;
+    values.forEach(function (value) {
+      if (value != null) maxValue = Math.max(maxValue, Math.abs(value));
+    });
+    var accent = css("--accent");
+    var green = css("--green");
+    var red = css("--red");
+    var border = css("--border");
+    var muted = css("--muted");
+    var text = css("--text");
+    var parts = [];
+    parts.push('<svg viewBox="0 0 ' + width + " " + height + '" role="img" aria-label="Breakdown chart" preserveAspectRatio="xMidYMid meet">');
+    for (var i = 0; i < labels.length; i += 1) {
+      var y = top + i * rowHeight;
+      var value = values[i];
+      var barWidth = value == null ? 0 : Math.max(2, Math.abs(value) / maxValue * plotWidth);
+      var color = value == null ? muted : (type === "r" ? (value >= 0 ? green : red) : accent);
+      parts.push('<text x="' + (left - 8) + '" y="' + (y + 16) + '" text-anchor="end" fill="' + text + '" font-size="11" font-family="Inter, system-ui, sans-serif">' + esc(labels[i]) + "</text>");
+      parts.push('<rect x="' + left + '" y="' + (y + 4) + '" width="' + plotWidth + '" height="16" rx="5" fill="' + border + '" opacity="0.45"/>');
+      if (barWidth > 0) parts.push('<rect x="' + left + '" y="' + (y + 4) + '" width="' + barWidth.toFixed(1) + '" height="16" rx="5" fill="' + color + '"/>');
+      var label = value == null ? "n/a" : (type === "percent" ? Number(value).toFixed(1) + "%" : Number(value).toFixed(2) + " R");
+      parts.push('<text x="' + Math.min(width - right, left + barWidth + 6) + '" y="' + (y + 16) + '" fill="' + muted + '" font-size="10" font-family="Inter, system-ui, sans-serif">' + esc(label) + "</text>");
+    }
+    parts.push("</svg>");
+    holder.innerHTML = parts.join("");
+  }
+
+  function renderEquityChart() {
+    var holder = byId("equityChart");
+    var points = DATA.equity || [];
+    byId("equityRange").textContent = points.length
+      ? shortTime(points[0].time) + " to " + shortTime(points[points.length - 1].time)
+      : "No points";
+    if (!points.length) {
+      emptyChart(holder, "No equity points recorded.");
+      return;
+    }
+    if (typeof Chart === "undefined") {
+      fallbackEquity(holder, points);
+      return;
+    }
+    holder.innerHTML = "";
+    var canvas = document.createElement("canvas");
+    holder.appendChild(canvas);
+    var accent = css("--accent");
+    var accentSoft = css("--accent-soft");
+    var border = css("--border");
+    var text = css("--text");
+    var muted = css("--muted");
+    var chart = new Chart(canvas, {
+      type: "line",
+      data: {
+        labels: points.map(function (point) { return shortTime(point.time); }),
+        datasets: [{
+          data: points.map(function (point) { return point.equity; }),
+          borderColor: accent,
+          backgroundColor: accentSoft,
+          borderWidth: 2,
+          pointRadius: 0,
+          pointHoverRadius: 3,
+          pointHoverBackgroundColor: accent,
+          fill: true,
+          tension: 0.24
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        interaction: { mode: "index", intersect: false },
+        animation: { duration: 500 },
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            displayColors: false,
+            callbacks: {
+              title: function (items) { return items.length ? fullTime(points[items[0].dataIndex].time) : ""; },
+              label: function (context) { return "Equity " + money(context.parsed.y); }
+            }
+          }
+        },
+        scales: {
+          x: {
+            grid: { display: false },
+            border: { display: false },
+            ticks: { color: muted, maxTicksLimit: 6, maxRotation: 0, font: { size: 10 } }
+          },
+          y: {
+            grid: { color: border, drawBorder: false },
+            border: { display: false },
+            ticks: { color: text, font: { size: 10 }, callback: function (value) { return numberFormatter.format(value); } }
+          }
+        }
+      }
+    });
+    charts.push(chart);
+  }
+
+  function fallbackEquity(holder, points) {
+    holder.innerHTML = "";
+    var width = Math.max(280, Math.round(holder.clientWidth || 720));
+    var height = Math.max(220, Math.round(holder.clientHeight || 300));
+    var pad = { left: 58, right: 16, top: 16, bottom: 28 };
+    var values = [];
+    for (var i = 0; i < points.length; i += 1) {
+      if (points[i].equity != null) values.push(points[i].equity);
+    }
+    if (!values.length) {
+      emptyChart(holder, "No equity points recorded.");
+      return;
+    }
+    var min = values[0];
+    var max = values[0];
+    for (var j = 1; j < values.length; j += 1) {
+      if (values[j] < min) min = values[j];
+      if (values[j] > max) max = values[j];
+    }
+    var span = max - min || 1;
+    var x = function (index) {
+      return pad.left + (points.length <= 1 ? 0 : index / (points.length - 1) * (width - pad.left - pad.right));
+    };
+    var y = function (value) {
+      return pad.top + (1 - (value - min) / span) * (height - pad.top - pad.bottom);
+    };
+    var line = points.map(function (point, index) { return x(index).toFixed(1) + "," + y(point.equity).toFixed(1); }).join(" ");
+    var area = "M " + x(0).toFixed(1) + " " + (height - pad.bottom) + " L " + line.replace(/ /g, " L ") + " L " + x(points.length - 1).toFixed(1) + " " + (height - pad.bottom) + " Z";
+    var accent = css("--accent");
+    var border = css("--border");
+    var muted = css("--muted");
+    var text = css("--text");
+    var parts = [];
+    parts.push('<svg viewBox="0 0 ' + width + " " + height + '" role="img" aria-label="Equity curve" preserveAspectRatio="xMidYMid meet">');
+    parts.push('<defs><linearGradient id="equityFill" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="' + accent + '" stop-opacity="0.28"/><stop offset="1" stop-color="' + accent + '" stop-opacity="0"/></linearGradient></defs>');
+    for (var grid = 0; grid < 4; grid += 1) {
+      var gy = pad.top + grid / 3 * (height - pad.top - pad.bottom);
+      var gv = max - grid / 3 * span;
+      parts.push('<line x1="' + pad.left + '" y1="' + gy.toFixed(1) + '" x2="' + (width - pad.right) + '" y2="' + gy.toFixed(1) + '" stroke="' + border + '" stroke-width="1"/>');
+      parts.push('<text x="' + (pad.left - 8) + '" y="' + (gy + 4).toFixed(1) + '" text-anchor="end" fill="' + muted + '" font-size="10" font-family="Inter, system-ui, sans-serif">' + esc(numberFormatter.format(gv)) + "</text>");
+    }
+    parts.push('<path d="' + area + '" fill="url(#equityFill)"/>');
+    parts.push('<polyline points="' + line + '" fill="none" stroke="' + accent + '" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>');
+    parts.push('<text x="' + pad.left + '" y="' + (height - 8) + '" fill="' + text + '" font-size="10" font-family="Inter, system-ui, sans-serif">' + esc(shortTime(points[0].time)) + "</text>");
+    parts.push('<text x="' + (width - pad.right) + '" y="' + (height - 8) + '" text-anchor="end" fill="' + text + '" font-size="10" font-family="Inter, system-ui, sans-serif">' + esc(shortTime(points[points.length - 1].time)) + "</text>");
+    parts.push("</svg>");
+    holder.innerHTML = parts.join("");
+  }
+
+  function renderBreakdownCharts() {
+    ["symbol", "session", "setup"].forEach(function (key) {
+      var rows = DATA.breakdowns[key] || [];
+      var labels = rows.map(function (row) { return row.label; });
+      var winRates = rows.map(function (row) { return row.win_rate == null ? null : row.win_rate * 100; });
+      var avgR = rows.map(function (row) { return row.avg_r; });
+      drawBarChart("chart-" + key + "-win", labels, winRates, "percent");
+      drawBarChart("chart-" + key + "-r", labels, avgR, "r");
+    });
+  }
+
+  function renderRejected() {
+    var items = DATA.rejected || [];
+    byId("rejectedHint").textContent = items.length + (items.length === 1 ? " setup" : " setups");
+    if (!items.length) {
+      byId("rejectedList").innerHTML = emptyState("No rejected setups recorded for this session.");
+      return;
+    }
+    byId("rejectedList").innerHTML = items.map(function (item) {
+      var checks = (item.checks || []).map(function (check) {
+        return '<span class="chip">' + esc(check) + "</span>";
+      }).join("");
+      return '<article class="item">' +
+        '<div class="item-head"><span class="item-title">' + esc(item.symbol) + "</span>" +
+        '<span class="badge ' + sideClass(item.side) + '">' + esc(item.side) + "</span>" +
+        '<span class="badge bad">' + esc(item.outcome) + "</span>" +
+        '<span class="item-time">' + esc(shortTime(item.time)) + "</span></div>" +
+        '<p class="item-body">' + esc(item.reason) + "</p>" +
+        '<div class="item-meta"><span class="chip">' + esc(item.setup) + "</span>" + checks + "</div>" +
+        "</article>";
+    }).join("");
+  }
+
+  function renderMissed() {
+    var items = DATA.missed || [];
+    byId("missedHint").textContent = items.length + (items.length === 1 ? " item" : " items");
+    if (!items.length) {
+      byId("missedList").innerHTML = emptyState("No missed opportunities recorded for this session.");
+      return;
+    }
+    byId("missedList").innerHTML = items.map(function (item) {
+      return '<article class="item">' +
+        '<div class="item-head"><span class="item-title">' + esc(item.symbol) + "</span>" +
+        '<span class="badge ' + sideClass(item.side) + '">' + esc(item.side) + "</span>" +
+        '<span class="badge note">' + esc(item.reason_code) + "</span>" +
+        '<span class="item-time">' + esc(shortTime(item.time)) + "</span></div>" +
+        '<p class="item-body">' + esc(item.detail) + "</p>" +
+        '<div class="item-meta">' +
+        '<span class="chip">' + esc(item.setup) + "</span>" +
+        '<span class="chip">Entry ' + esc(item.entry) + "</span>" +
+        '<span class="chip">SL ' + esc(item.stop) + "</span>" +
+        '<span class="chip">TP ' + esc(item.target) + "</span>" +
+        "</div></article>";
+    }).join("");
+  }
+
+  function renderQuality() {
+    var quality = DATA.quality;
+    if (!quality) {
+      byId("qualityGrid").innerHTML = emptyState("No report JSON found. Add a report to the reports directory for data quality badges.");
+      byId("qualityDetail").innerHTML = "";
+      return;
+    }
+    var items = [
+      { icon: "i-alert", label: "Missing bars", value: String(quality.gaps), cls: quality.gaps ? "note" : "ok", note: quality.gaps ? "Calendar gaps in report series" : "No gaps recorded" },
+      { icon: "i-db", label: "Zero volume", value: String(quality.zero_volume), cls: quality.zero_volume ? "note" : "ok", note: quality.total_candles ? percentValue(quality.zero_volume_pct) + " of candles" : "No candle total" },
+      { icon: "i-check", label: "Validation issues", value: String(quality.validation_failures), cls: quality.validation_failures ? "bad" : "ok", note: quality.validation_failures ? "Candle checks failed" : "All candle checks passed" },
+      { icon: "i-bars", label: "Candles", value: String(quality.total_candles), cls: "neutral", note: "Reported bars" }
+    ];
+    byId("qualityGrid").innerHTML = items.map(function (item) {
+      return '<article class="card quality">' +
+        '<div class="quality-top"><svg class="icon" aria-hidden="true"><use href="#' + item.icon + '"></use></svg><span>' + esc(item.label) + "</span></div>" +
+        '<div class="quality-value ' + (item.cls === "bad" ? "negative" : (item.cls === "ok" ? "positive" : "")) + '">' + esc(item.value) + "</div>" +
+        '<div class="quality-note">' + esc(item.note) + "</div>" +
+        "</article>";
+    }).join("");
+    var rows = (quality.by_symbol || []).map(function (row) {
+      return '<div class="quality-row"><span>' + esc(row.symbol) + "</span><span>" + row.gaps + " gaps, " + row.zero_volume + " zero volume, " + row.candles + " candles</span></div>";
+    }).join("");
+    var note = quality.note ? '<p class="quality-note-long">' + esc(quality.note) + "</p>" : "";
+    byId("qualityDetail").innerHTML = rows || note
+      ? '<div class="card quality">' + rows + note + "</div>"
+      : "";
+  }
+
+  function renderFooter() {
+    var meta = DATA.meta;
+    byId("footerSource").textContent = "Source " + meta.source_db + " and local report JSON";
+    byId("footerGenerated").textContent = "Generated " + fullTime(meta.generated_at) + ". Read only. No orders.";
+  }
+
+  function renderAllCharts() {
+    destroyCharts();
+    renderEquityChart();
+    renderBreakdownCharts();
+  }
+
+  function syncThemeButton() {
+    var dark = root.dataset.theme !== "light";
+    var button = byId("themeToggle");
+    button.setAttribute("aria-label", dark ? "Switch to light theme" : "Switch to dark theme");
+    button.setAttribute("title", dark ? "Switch to light theme" : "Switch to dark theme");
+  }
+
+  function init() {
+    renderHeader();
+    renderKpis();
+    renderTrades();
+    renderBreakdownShell();
+    renderRejected();
+    renderMissed();
+    renderQuality();
+    renderFooter();
+    renderAllCharts();
+    syncThemeButton();
+    byId("themeToggle").addEventListener("click", function () {
+      var next = root.dataset.theme === "light" ? "dark" : "light";
+      root.dataset.theme = next;
+      try { localStorage.setItem("aeigis-theme", next); } catch (error) {}
+      syncThemeButton();
+      renderAllCharts();
+    });
+  }
+
+  init();
+})();
+</script>
+</body>
+</html>
+"""
+
+
+def render_dashboard(data: dict[str, Any]) -> str:
+    """Render a complete HTML document with the payload embedded as JSON."""
+    payload = json.dumps(
+        data,
+        ensure_ascii=False,
+        separators=(",", ":"),
+        sort_keys=True,
+    ).replace("</", "<\\/")
+    return _HTML.replace("__DATA_JSON__", payload)
+
+
+def generate_dashboard(
+    data: dict[str, Any],
+    out: str | Path = "dashboard.html",
+) -> Path:
+    """Write the dashboard HTML and return the output path."""
+    path = Path(out).expanduser()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(render_dashboard(data), encoding="utf-8")
+    return path

@@ -9,6 +9,7 @@ from __future__ import annotations
 import pytest
 
 from aeigis.adapters.deriv import DerivAdapter
+from aeigis.adapters.deriv.client import DerivApiError
 from aeigis.adapters.errors import DataUnavailableError
 from aeigis.config.settings import load_settings
 from aeigis.contracts.enums import Timeframe
@@ -32,6 +33,10 @@ _NETWORK_ERRORS = (DataUnavailableError, ConnectionError, TimeoutError, OSError)
 def _network_guard(fn):
     try:
         return fn()
+    except DerivApiError as exc:
+        if exc.code in {"MarketIsClosed", "MarketClosed"}:
+            pytest.skip(f"Deriv market unavailable: {exc.code}")
+        raise
     except _NETWORK_ERRORS as exc:
         pytest.skip(f"Deriv network unavailable: {type(exc).__name__}")
 

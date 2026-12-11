@@ -77,6 +77,15 @@ aeigis-mcp
 
 The backtest and forward engines are used through the `aeigis.backtest` and `aeigis.forward` APIs, and through the `backtest_run` MCP tool. See `INTEGRATION.md` for the MCP connection snippet.
 
+Build the read only dashboard from the local journal and report JSON:
+
+```
+.venv/bin/python -m aeigis.dashboard --db data/paper3d.db --out dashboard.html
+```
+
+It writes one self contained `dashboard.html` and never places orders. See
+`src/aeigis/dashboard/README.md` for options.
+
 ## MCP tools
 
 - `market_data_get` closed candles with a freshness report

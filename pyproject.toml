@@ -22,6 +22,7 @@ dependencies = [
 
 [project.scripts]
 aeigis-mcp = "aeigis.mcp.server:main"
+aeigis-dashboard = "aeigis.dashboard.cli:main"
 
 [project.optional-dependencies]
 dev = [
