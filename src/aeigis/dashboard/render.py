@@ -521,6 +521,110 @@ th.numeric { text-align: right; }
   font-size: 0.76rem;
 }
 .noscript { margin: 20px 0; padding: 16px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); color: var(--muted); }
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: clamp(14px, 2.4vw, 28px);
+  align-items: start;
+}
+.sidebar {
+  position: sticky;
+  top: 62px;
+  z-index: 26;
+  margin-top: clamp(12px, 2vw, 20px);
+  min-width: 0;
+}
+.sidebar nav {
+  display: flex;
+  gap: 4px;
+  overflow-x: auto;
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--bg) 88%, transparent);
+  backdrop-filter: blur(14px);
+  scrollbar-width: none;
+}
+.sidebar nav::-webkit-scrollbar { display: none; }
+.nav-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 11px;
+  border-radius: 10px;
+  color: var(--muted);
+  font-size: 0.76rem;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: color 0.15s ease, background-color 0.15s ease;
+}
+.nav-link .icon { width: 1rem; height: 1rem; }
+.nav-link:hover { color: var(--text); background: var(--surface-2); }
+.nav-link.active { color: var(--accent); background: var(--accent-soft); }
+.main {
+  display: grid;
+  gap: clamp(30px, 4vw, 58px);
+  min-width: 0;
+  padding-block: clamp(18px, 3vw, 34px) clamp(40px, 6vw, 84px);
+}
+.panel { min-width: 0; }
+.collapse-toggle {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  margin-left: auto;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--muted);
+  cursor: pointer;
+  transition: color 0.15s ease, border-color 0.15s ease, background-color 0.15s ease;
+}
+.collapse-toggle:hover { color: var(--text); border-color: var(--border-strong); background: var(--surface-2); }
+.collapse-toggle .icon { width: 16px; height: 16px; transition: transform 0.2s ease; }
+.panel.collapsed > .section-head ~ * { display: none !important; }
+.panel.collapsed .collapse-toggle .icon { transform: rotate(-90deg); }
+.layer-control {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+.layer-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 5px 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-weight: 620;
+  cursor: pointer;
+  transition: color 0.15s ease, border-color 0.15s ease, background-color 0.15s ease, opacity 0.15s ease;
+}
+.layer-button .icon { width: 0.95rem; height: 0.95rem; }
+.layer-button:hover { color: var(--text); border-color: var(--border-strong); }
+.layer-button[aria-pressed="true"] {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.layer-button[aria-pressed="false"] { opacity: 0.65; }
+.chip.live .icon { color: var(--green); }
+.chip.live.stale .icon { color: var(--amber); }
+@media (min-width: 1000px) {
+  .layout { grid-template-columns: 214px minmax(0, 1fr); }
+  .sidebar { top: 78px; margin-top: clamp(30px, 4vw, 58px); }
+  .sidebar nav { flex-direction: column; overflow: visible; background: var(--surface); }
+  .nav-link { width: 100%; }
+}
 @media (min-width: 520px) {
   .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .badge-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -595,6 +699,10 @@ th.numeric { text-align: right; }
     <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><line x1="16" y1="3" x2="16" y2="7"/><line x1="8" y1="3" x2="8" y2="7"/><line x1="3" y1="11" x2="21" y2="11"/></symbol>
     <symbol id="i-coins" viewBox="0 0 24 24"><circle cx="9" cy="9" r="5"/><path d="M15.5 5.3a5 5 0 0 1 0 9.4"/><path d="M6 15.5a6 6 0 0 0 11 3"/></symbol>
     <symbol id="i-candles" viewBox="0 0 24 24"><path d="M6 4v16M6 8h3v8H6z"/><path d="M15 3v18M15 6h3v9h-3z"/></symbol>
+    <symbol id="i-chevron" viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></symbol>
+    <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+    <symbol id="i-eye-off" viewBox="0 0 24 24"><path d="M3 3l18 18"/><path d="M10.6 5.2A10.9 10.9 0 0 1 12 5c6.5 0 10 7 10 7a18 18 0 0 1-3.2 4.1"/><path d="M6.6 6.6A18 18 0 0 0 2 12s3.5 7 10 7a10.8 10.8 0 0 0 5.4-1.4"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></symbol>
+    <symbol id="i-live" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M5.6 5.6a9 9 0 0 0 0 12.8M18.4 5.6a9 9 0 0 1 0 12.8"/></symbol>
   </defs>
 </svg>
 <header class="topbar">
@@ -605,6 +713,7 @@ th.numeric { text-align: right; }
     </div>
     <div class="top-meta">
       <span class="chip" id="modeChip"></span>
+      <span class="chip live" id="liveChip" title="Live data status"><svg class="icon" aria-hidden="true"><use href="#i-live"></use></svg><span id="liveChipText">Connecting</span></span>
       <button class="icon-button" id="themeToggle" type="button" aria-label="Switch to light theme">
         <svg class="icon moon" aria-hidden="true"><use href="#i-moon"></use></svg>
         <svg class="icon sun" aria-hidden="true"><use href="#i-sun"></use></svg>
@@ -612,7 +721,23 @@ th.numeric { text-align: right; }
     </div>
   </div>
 </header>
-<main id="main" class="wrap">
+<div class="wrap layout">
+<aside class="sidebar" aria-label="Section navigation">
+  <nav>
+    <a class="nav-link" href="#charts"><svg class="icon" aria-hidden="true"><use href="#i-candles"></use></svg>Charts</a>
+    <a class="nav-link" href="#major-events"><svg class="icon" aria-hidden="true"><use href="#i-calendar"></use></svg>Major events</a>
+    <a class="nav-link" href="#performance"><svg class="icon" aria-hidden="true"><use href="#i-activity"></use></svg>Performance</a>
+    <a class="nav-link" href="#calendar"><svg class="icon" aria-hidden="true"><use href="#i-list"></use></svg>Calendar</a>
+    <a class="nav-link" href="#heatmap"><svg class="icon" aria-hidden="true"><use href="#i-coins"></use></svg>Heatmap</a>
+    <a class="nav-link" href="#equity"><svg class="icon" aria-hidden="true"><use href="#i-trend"></use></svg>Equity</a>
+    <a class="nav-link" href="#trades"><svg class="icon" aria-hidden="true"><use href="#i-list"></use></svg>Trades</a>
+    <a class="nav-link" href="#breakdowns"><svg class="icon" aria-hidden="true"><use href="#i-bars"></use></svg>Breakdowns</a>
+    <a class="nav-link" href="#rejected"><svg class="icon" aria-hidden="true"><use href="#i-x"></use></svg>Rejected</a>
+    <a class="nav-link" href="#missed"><svg class="icon" aria-hidden="true"><use href="#i-search"></use></svg>Missed</a>
+    <a class="nav-link" href="#quality"><svg class="icon" aria-hidden="true"><use href="#i-db"></use></svg>Data quality</a>
+  </nav>
+</aside>
+<main id="main" class="main">
   <section class="hero" aria-labelledby="pageTitle">
     <div>
       <p class="eyebrow">Read only paper record</p>
@@ -622,16 +747,26 @@ th.numeric { text-align: right; }
     <div class="hero-panel" id="heroPanel"></div>
   </section>
 
-  <section aria-labelledby="chartsTitle">
+  <section class="panel" id="charts" data-collapsible aria-labelledby="chartsTitle">
     <div class="section-head">
       <svg class="icon" aria-hidden="true"><use href="#i-candles"></use></svg>
       <h2 id="chartsTitle">Charts</h2>
       <span class="hint" id="chartsHint"></span>
+      <button class="collapse-toggle" type="button" aria-expanded="true" aria-label="Collapse Charts"><svg class="icon" aria-hidden="true"><use href="#i-chevron"></use></svg></button>
     </div>
     <article class="card chart-card chart-panel">
       <div class="chart-toolbar">
         <div class="chart-group" id="chartSymbols" role="group" aria-label="Chart symbol"></div>
         <div class="chart-group" id="chartTimeframes" role="group" aria-label="Chart timeframe"></div>
+      </div>
+      <div class="layer-control" id="chartLayers" role="group" aria-label="Chart layers">
+        <span class="chart-group-label">Layers</span>
+        <button type="button" class="layer-button" data-layer="order_blocks" aria-pressed="true" title="Hide Order Blocks"><svg class="icon" aria-hidden="true"><use href="#i-eye"></use></svg>Order Blocks</button>
+        <button type="button" class="layer-button" data-layer="structure" aria-pressed="true" title="Hide BOS/CHoCH"><svg class="icon" aria-hidden="true"><use href="#i-eye"></use></svg>BOS/CHoCH</button>
+        <button type="button" class="layer-button" data-layer="fvg" aria-pressed="false" title="Show FVG"><svg class="icon" aria-hidden="true"><use href="#i-eye-off"></use></svg>FVG</button>
+        <button type="button" class="layer-button" data-layer="swings" aria-pressed="false" title="Show Swing points"><svg class="icon" aria-hidden="true"><use href="#i-eye-off"></use></svg>Swing points</button>
+        <button type="button" class="layer-button" data-layer="trade" aria-pressed="true" title="Hide Trade levels"><svg class="icon" aria-hidden="true"><use href="#i-eye"></use></svg>Trade levels</button>
+        <button type="button" class="layer-button" data-layer="equilibrium" aria-pressed="true" title="Hide Equilibrium"><svg class="icon" aria-hidden="true"><use href="#i-eye"></use></svg>Equilibrium</button>
       </div>
       <div class="chart-stage" id="chartStage" role="img" aria-label="SMC candlestick chart">
         <div class="chart-empty">No cached candles yet. Generate the dashboard with chart data.</div>
@@ -640,91 +775,101 @@ th.numeric { text-align: right; }
     </article>
   </section>
 
-  <section aria-labelledby="majorEventsTitle">
+  <section class="panel" id="major-events" data-collapsible aria-labelledby="majorEventsTitle">
     <div class="section-head">
       <svg class="icon" aria-hidden="true"><use href="#i-calendar"></use></svg>
       <h2 id="majorEventsTitle">Major events this week</h2>
       <span class="hint" id="majorEventsHint"></span>
+      <button class="collapse-toggle" type="button" aria-expanded="true" aria-label="Collapse Major events"><svg class="icon" aria-hidden="true"><use href="#i-chevron"></use></svg></button>
     </div>
     <div id="majorEventsBanner"></div>
   </section>
 
-  <section aria-labelledby="performanceTitle">
+  <section class="panel" id="performance" data-collapsible aria-labelledby="performanceTitle">
     <div class="section-head">
       <svg class="icon" aria-hidden="true"><use href="#i-activity"></use></svg>
       <h2 id="performanceTitle">Performance</h2>
+      <button class="collapse-toggle" type="button" aria-expanded="true" aria-label="Collapse Performance"><svg class="icon" aria-hidden="true"><use href="#i-chevron"></use></svg></button>
     </div>
     <div class="kpi-grid" id="kpiGrid"></div>
   </section>
 
-  <section aria-labelledby="calendarTitle">
+  <section class="panel" id="calendar" data-collapsible aria-labelledby="calendarTitle">
     <div class="section-head">
       <svg class="icon" aria-hidden="true"><use href="#i-list"></use></svg>
       <h2 id="calendarTitle">Economic calendar</h2>
       <span class="hint" id="calendarHint"></span>
+      <button class="collapse-toggle" type="button" aria-expanded="true" aria-label="Collapse Economic calendar"><svg class="icon" aria-hidden="true"><use href="#i-chevron"></use></svg></button>
     </div>
     <div class="stack" id="calendarList"></div>
   </section>
 
-  <section aria-labelledby="heatmapTitle">
+  <section class="panel" id="heatmap" data-collapsible aria-labelledby="heatmapTitle">
     <div class="section-head">
       <svg class="icon" aria-hidden="true"><use href="#i-coins"></use></svg>
       <h2 id="heatmapTitle">Crypto heatmap</h2>
       <span class="hint" id="heatmapHint"></span>
+      <button class="collapse-toggle" type="button" aria-expanded="true" aria-label="Collapse Crypto heatmap"><svg class="icon" aria-hidden="true"><use href="#i-chevron"></use></svg></button>
     </div>
     <div class="card chart-card" id="heatmapPanel"></div>
   </section>
 
-  <section aria-labelledby="equityTitle">
+  <section class="panel" id="equity" data-collapsible aria-labelledby="equityTitle">
     <div class="section-head">
       <svg class="icon" aria-hidden="true"><use href="#i-trend"></use></svg>
       <h2 id="equityTitle">Equity curve</h2>
       <span class="hint" id="equityRange"></span>
+      <button class="collapse-toggle" type="button" aria-expanded="true" aria-label="Collapse Equity curve"><svg class="icon" aria-hidden="true"><use href="#i-chevron"></use></svg></button>
     </div>
     <article class="card chart-card">
       <div class="chart" id="equityChart" role="img" aria-label="Equity curve"></div>
     </article>
   </section>
 
-  <section aria-labelledby="tradesTitle">
+  <section class="panel" id="trades" data-collapsible aria-labelledby="tradesTitle">
     <div class="section-head">
       <svg class="icon" aria-hidden="true"><use href="#i-list"></use></svg>
       <h2 id="tradesTitle">Trades</h2>
       <span class="hint" id="tradesHint"></span>
+      <button class="collapse-toggle" type="button" aria-expanded="true" aria-label="Collapse Trades"><svg class="icon" aria-hidden="true"><use href="#i-chevron"></use></svg></button>
     </div>
     <div id="tradesArea"></div>
   </section>
 
-  <section aria-labelledby="breakdownTitle">
+  <section class="panel" id="breakdowns" data-collapsible aria-labelledby="breakdownTitle">
     <div class="section-head">
       <svg class="icon" aria-hidden="true"><use href="#i-bars"></use></svg>
       <h2 id="breakdownTitle">Breakdowns</h2>
+      <button class="collapse-toggle" type="button" aria-expanded="true" aria-label="Collapse Breakdowns"><svg class="icon" aria-hidden="true"><use href="#i-chevron"></use></svg></button>
     </div>
     <div class="breakdown-grid" id="breakdownGrid"></div>
   </section>
 
-  <section aria-labelledby="rejectedTitle">
+  <section class="panel" id="rejected" data-collapsible aria-labelledby="rejectedTitle">
     <div class="section-head">
       <svg class="icon" aria-hidden="true"><use href="#i-x"></use></svg>
       <h2 id="rejectedTitle">Rejected setups</h2>
       <span class="hint" id="rejectedHint"></span>
+      <button class="collapse-toggle" type="button" aria-expanded="true" aria-label="Collapse Rejected setups"><svg class="icon" aria-hidden="true"><use href="#i-chevron"></use></svg></button>
     </div>
     <div class="stack" id="rejectedList"></div>
   </section>
 
-  <section aria-labelledby="missedTitle">
+  <section class="panel" id="missed" data-collapsible aria-labelledby="missedTitle">
     <div class="section-head">
       <svg class="icon" aria-hidden="true"><use href="#i-search"></use></svg>
       <h2 id="missedTitle">Missed opportunities</h2>
       <span class="hint" id="missedHint"></span>
+      <button class="collapse-toggle" type="button" aria-expanded="true" aria-label="Collapse Missed opportunities"><svg class="icon" aria-hidden="true"><use href="#i-chevron"></use></svg></button>
     </div>
     <div class="stack" id="missedList"></div>
   </section>
 
-  <section aria-labelledby="qualityTitle">
+  <section class="panel" id="quality" data-collapsible aria-labelledby="qualityTitle">
     <div class="section-head">
       <svg class="icon" aria-hidden="true"><use href="#i-db"></use></svg>
       <h2 id="qualityTitle">Data quality</h2>
+      <button class="collapse-toggle" type="button" aria-expanded="true" aria-label="Collapse Data quality"><svg class="icon" aria-hidden="true"><use href="#i-chevron"></use></svg></button>
     </div>
     <div class="badge-grid" id="qualityGrid"></div>
     <div class="quality-detail" id="qualityDetail"></div>
@@ -735,6 +880,7 @@ th.numeric { text-align: right; }
     <span id="footerGenerated"></span>
   </footer>
 </main>
+</div>
 <noscript><div class="wrap noscript">This dashboard needs JavaScript to show the journal data and charts.</div></noscript>
 <script id="dashboard-data" type="application/json">__DATA_JSON__</script>
 <script id="lightweight-charts-vendored">__LWC_JS__</script>
@@ -749,6 +895,24 @@ th.numeric { text-align: right; }
   var numberFormatter = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 });
   var priceFormatter = new Intl.NumberFormat(undefined, { maximumFractionDigits: 6 });
   var countdownTimer = null;
+  var liveTimer = null;
+  var layerDefaults = {
+    order_blocks: true,
+    structure: true,
+    fvg: false,
+    swings: false,
+    trade: true,
+    equilibrium: true
+  };
+  var layerLabels = [
+    ["order_blocks", "Order Blocks"],
+    ["structure", "BOS/CHoCH"],
+    ["fvg", "FVG"],
+    ["swings", "Swing points"],
+    ["trade", "Trade levels"],
+    ["equilibrium", "Equilibrium"]
+  ];
+  var layerState = loadLayerState();
 
   function byId(id) { return document.getElementById(id); }
   function esc(value) {
@@ -858,6 +1022,124 @@ th.numeric { text-align: right; }
     }
     tick();
     countdownTimer = setInterval(tick, 1000);
+  }
+
+  function readStored(key, fallback) {
+    try {
+      var raw = localStorage.getItem(key);
+      return raw ? JSON.parse(raw) : fallback;
+    } catch (error) {
+      return fallback;
+    }
+  }
+  function writeStored(key, value) {
+    try { localStorage.setItem(key, JSON.stringify(value)); } catch (error) {}
+  }
+  function loadLayerState() {
+    var stored = readStored("aeigis-chart-layers", {}) || {};
+    var state = {};
+    layerLabels.forEach(function (item) {
+      state[item[0]] = stored[item[0]] == null ? layerDefaults[item[0]] : !!stored[item[0]];
+    });
+    return state;
+  }
+  function copyOverlay(item) {
+    var copy = {};
+    Object.keys(item || {}).forEach(function (key) { copy[key] = item[key]; });
+    return copy;
+  }
+  function applyLayerFilter(overlays) {
+    var source = overlays || {};
+    var result = { boxes: [], segments: [], markers: [], priceLines: [] };
+    var boxes = source.boxes || [];
+    var latestOb = null;
+    boxes.forEach(function (box) {
+      if (box.kind === "ORDER_BLOCK" && (latestOb == null || box.startTime > latestOb)) latestOb = box.startTime;
+    });
+    boxes.forEach(function (box) {
+      if (box.kind === "ORDER_BLOCK" && layerState.order_blocks) {
+        if (latestOb != null && box.startTime !== latestOb) return;
+        var item = copyOverlay(box);
+        item.title = box.label || "Order block";
+        item.label = "OB";
+        item.emphasis = box.startTime === latestOb;
+        result.boxes.push(item);
+      } else if (box.kind === "FVG" && layerState.fvg) {
+        var gap = copyOverlay(box);
+        gap.title = box.label || "Fair value gap";
+        gap.label = "FVG";
+        result.boxes.push(gap);
+      }
+    });
+    var segments = source.segments || [];
+    var latestEvent = null;
+    segments.forEach(function (segment) {
+      if (latestEvent == null || segment.endTime > latestEvent) latestEvent = segment.endTime;
+    });
+    if (layerState.structure) {
+      segments.forEach(function (segment) {
+        var item = copyOverlay(segment);
+        item.title = segment.label || segment.kind || "";
+        item.label = segment.kind || "BOS";
+        item.emphasis = segment.endTime === latestEvent;
+        result.segments.push(item);
+      });
+    }
+    var structureKinds = { BOS: true, CHOCH: true, CHoCH: true, SETUP: true, ZONE_TOUCH: true };
+    (source.markers || []).forEach(function (marker) {
+      var kind = marker.kind || "";
+      var item = copyOverlay(marker);
+      if (kind === "SWING") {
+        if (!layerState.swings) return;
+        item.text = "";
+      } else if (kind === "TRADE_ENTRY") {
+        if (!layerState.trade) return;
+      } else if (structureKinds[kind]) {
+        if (!layerState.structure) return;
+      }
+      result.markers.push(item);
+    });
+    var swings = result.markers.filter(function (marker) { return marker.kind === "SWING"; });
+    if (swings.length > 24) {
+      var keep = swings.slice(-24);
+      result.markers = result.markers.filter(function (marker) {
+        return marker.kind !== "SWING" || keep.indexOf(marker) >= 0;
+      });
+    }
+    (source.priceLines || []).forEach(function (line) {
+      var kind = line.kind || "";
+      if (kind === "EQUILIBRIUM") {
+        if (layerState.equilibrium) result.priceLines.push(copyOverlay(line));
+      } else if (kind === "ENTRY" || kind === "STOP" || kind === "TARGET") {
+        if (layerState.trade) result.priceLines.push(copyOverlay(line));
+      } else {
+        result.priceLines.push(copyOverlay(line));
+      }
+    });
+    return result;
+  }
+  function renderLayerControls() {
+    var holder = byId("chartLayers");
+    if (!holder) return;
+    holder.innerHTML = '<span class="chart-group-label">Layers</span>' + layerLabels.map(function (item) {
+      var active = !!layerState[item[0]];
+      return '<button type="button" class="layer-button" data-layer="' + item[0] + '" aria-pressed="' + (active ? "true" : "false") + '" title="' + (active ? "Hide " : "Show ") + esc(item[1]) + '">' +
+        '<svg class="icon" aria-hidden="true"><use href="#' + (active ? "i-eye" : "i-eye-off") + '"></use></svg>' + esc(item[1]) + "</button>";
+    }).join("");
+  }
+  function bindLayerControls() {
+    var holder = byId("chartLayers");
+    if (!holder) return;
+    holder.addEventListener("click", function (event) {
+      var button = event.target.closest("[data-layer]");
+      if (!button) return;
+      var key = button.getAttribute("data-layer");
+      if (!(key in layerState)) return;
+      layerState[key] = !layerState[key];
+      writeStored("aeigis-chart-layers", layerState);
+      renderLayerControls();
+      if (DATA.charts) renderCandlestick(DATA.charts);
+    });
   }
 
   function renderMajorEvents() {
@@ -1493,15 +1775,33 @@ th.numeric { text-align: right; }
       }).join("");
   }
 
+  function seriesHasBars(payload, symbol, timeframe) {
+    var data = chartSeries(payload, symbol, timeframe);
+    return !!(data && data.bars && data.bars.length);
+  }
+
+  function loadCandles(symbol, timeframe) {
+    var url = "/api/candles?symbol=" + encodeURIComponent(symbol) + "&tf=" + encodeURIComponent(timeframe);
+    return fetchJson(url).then(function (payload) {
+      applyCandles(payload, symbol, timeframe);
+    }).catch(function (error) {
+      setLiveStatus("Offline", error);
+    });
+  }
+
   function setChartSelection(payload, symbol, timeframe) {
     if (payload.symbols && payload.symbols.indexOf(symbol) >= 0) chartState.symbol = symbol;
     if (payload.timeframes && payload.timeframes.indexOf(timeframe) >= 0) chartState.timeframe = timeframe;
     renderChartControls(payload);
-    renderCandlestick(payload);
+    if (seriesHasBars(payload, chartState.symbol, chartState.timeframe)) {
+      renderCandlestick(payload);
+    } else {
+      loadCandles(chartState.symbol, chartState.timeframe);
+    }
   }
 
   function chartLegend(payload, data) {
-    var overlays = data.overlays || {};
+    var overlays = applyLayerFilter(data.overlays || {});
     var summary = data.summary || {};
     var boxes = overlays.boxes || [];
     var markers = overlays.markers || [];
@@ -1589,15 +1889,15 @@ th.numeric { text-align: right; }
       var top = Math.min(y1, y2);
       var bottom = Math.max(y1, y2);
       if (bottom < 0 || top > height) return;
-      context.fillStyle = hexToRgba(box.color, 0.14);
+      context.fillStyle = hexToRgba(box.color, box.emphasis ? 0.2 : 0.13);
       context.fillRect(x1, top, x2 - x1, Math.max(1, bottom - top));
-      context.strokeStyle = hexToRgba(box.color, 0.75);
-      context.lineWidth = 1;
+      context.strokeStyle = hexToRgba(box.color, box.emphasis ? 0.95 : 0.7);
+      context.lineWidth = box.emphasis ? 1.6 : 1;
       context.strokeRect(x1 + 0.5, top + 0.5, Math.max(1, x2 - x1 - 1), Math.max(1, bottom - top - 1));
       if (bottom - top > 14 && x2 - x1 > 44) {
         context.fillStyle = hexToRgba(box.color, 0.95);
         context.font = "600 10px Inter, system-ui, sans-serif";
-        context.fillText(truncate(box.label, 26), x1 + 5, top + 12);
+        context.fillText(box.emphasis ? "OB active" : truncate(box.label, 26), x1 + 5, top + 12);
       }
     });
     (overlays.segments || []).forEach(function (segment) {
@@ -1607,8 +1907,8 @@ th.numeric { text-align: right; }
       var y2 = yFor(segment.endPrice);
       if (x1 === null || x2 === null || y1 === null || y2 === null) return;
       if ((x1 < 0 && x2 < 0) || (x1 > plotWidth && x2 > plotWidth)) return;
-      context.strokeStyle = hexToRgba(segment.color, 0.9);
-      context.lineWidth = 1.5;
+      context.strokeStyle = hexToRgba(segment.color, segment.emphasis ? 1 : 0.8);
+      context.lineWidth = segment.emphasis ? 2 : 1.2;
       context.setLineDash([4, 3]);
       context.beginPath();
       context.moveTo(x1, y1);
@@ -1681,7 +1981,7 @@ th.numeric { text-align: right; }
       }
     });
     series.setData(data.bars);
-    var overlays = data.overlays || {};
+    var overlays = applyLayerFilter(data.overlays || {});
     var markers = (overlays.markers || [])
       .filter(function (marker) { return marker && marker.time != null; })
       .sort(function (left, right) { return left.time - right.time; })
@@ -1772,6 +2072,180 @@ th.numeric { text-align: right; }
     });
   }
 
+  function fetchJson(url) {
+    return fetch(url, { cache: "no-store", headers: { Accept: "application/json" } }).then(function (response) {
+      if (!response.ok) throw new Error(url + " returned " + response.status);
+      return response.json();
+    });
+  }
+
+  function setLiveStatus(text, error) {
+    var chip = byId("liveChip");
+    var label = byId("liveChipText");
+    if (label) label.textContent = text;
+    if (!chip) return;
+    chip.classList.toggle("stale", !!error);
+    chip.title = error ? String(error.message || error) : "Live data refreshed from the server";
+  }
+
+  function mergeOverview(payload) {
+    if (!payload) return;
+    DATA.meta = payload.meta || DATA.meta;
+    DATA.kpis = payload.kpis || DATA.kpis;
+    DATA.equity = payload.equity || DATA.equity;
+    DATA.breakdowns = payload.breakdowns || DATA.breakdowns;
+    if ("quality" in payload) DATA.quality = payload.quality;
+  }
+
+  function mergeCalendar(payload) {
+    if (!payload) return;
+    DATA.context = DATA.context || {};
+    if (payload.news) DATA.context.news = payload.news;
+    if (payload.major_events) DATA.context.major_events = payload.major_events;
+    if ("next_major" in payload) DATA.context.next_major = payload.next_major;
+    if (payload.notes) DATA.context.notes = payload.notes;
+  }
+
+  function mergeHeatmap(payload) {
+    if (!payload) return;
+    DATA.context = DATA.context || {};
+    if ("heatmap" in payload) DATA.context.heatmap = payload.heatmap;
+    if (payload.notes) DATA.context.notes = payload.notes;
+  }
+
+  function applyCandles(payload, symbol, timeframe) {
+    if (!payload) return;
+    if (!DATA.charts) DATA.charts = { symbols: [], timeframes: [], series: {}, default: {} };
+    var charts = DATA.charts;
+    charts.symbols = charts.symbols || [];
+    charts.timeframes = charts.timeframes || [];
+    charts.series = charts.series || {};
+    if (!charts.symbols.length) charts.symbols = [symbol];
+    if (charts.symbols.indexOf(symbol) < 0) charts.symbols.push(symbol);
+    if (!charts.timeframes.length) charts.timeframes = [timeframe];
+    if (charts.timeframes.indexOf(timeframe) < 0) charts.timeframes.push(timeframe);
+    charts.series[symbol] = charts.series[symbol] || {};
+    charts.series[symbol][timeframe] = {
+      symbol: symbol,
+      timeframe: timeframe,
+      bars: payload.bars || [],
+      overlays: payload.overlays || {},
+      summary: payload.summary || {}
+    };
+    if (payload.layers) charts.layers = payload.layers;
+    charts.default = charts.default || { symbol: symbol, timeframe: timeframe };
+    chartState.symbol = symbol;
+    chartState.timeframe = timeframe;
+    renderChartControls(charts);
+    renderCandlestick(charts);
+    if (payload.live && payload.live.generated_at) {
+      setLiveStatus("Live " + new Date(payload.live.generated_at).toLocaleTimeString(), payload.live.error ? new Error(payload.live.error) : null);
+    }
+  }
+
+  function refreshLive() {
+    var failures = 0;
+    var jobs = [
+      fetchJson("/api/overview").then(mergeOverview),
+      fetchJson("/api/trades").then(function (payload) {
+        if (payload && payload.trades) DATA.trades = payload.trades;
+      }),
+      fetchJson("/api/setups").then(function (payload) {
+        if (!payload) return;
+        if (payload.rejected) DATA.rejected = payload.rejected;
+        if (payload.missed) DATA.missed = payload.missed;
+        if (payload.breakdowns && payload.breakdowns.setup) DATA.breakdowns.setup = payload.breakdowns.setup;
+      }),
+      fetchJson("/api/calendar").then(mergeCalendar),
+      fetchJson("/api/heatmap").then(mergeHeatmap)
+    ];
+    Promise.allSettled(jobs).then(function (results) {
+      results.forEach(function (result) {
+        if (result.status === "rejected") failures += 1;
+      });
+      renderHeader();
+      renderMajorEvents();
+      renderKpis();
+      renderCalendar();
+      renderHeatmap();
+      renderTrades();
+      renderBreakdownShell();
+      renderRejected();
+      renderMissed();
+      renderQuality();
+      renderAllCharts();
+      var defaults = (DATA.charts && DATA.charts.default) || {};
+      var symbol = chartState.symbol || defaults.symbol || "EUR/USD";
+      var timeframe = chartState.timeframe || defaults.timeframe || "M15";
+      return loadCandles(symbol, timeframe).then(function () { return failures; });
+    }).then(function (count) {
+      var stamp = new Date().toLocaleTimeString();
+      setLiveStatus(count ? "Partial " + stamp : "Live " + stamp, count ? new Error("Some live sources were unavailable") : null);
+    }).catch(function (error) {
+      setLiveStatus("Offline", error);
+    });
+  }
+
+  function startLiveRefresh() {
+    if (liveTimer) clearInterval(liveTimer);
+    var seconds = Number((DATA.meta && DATA.meta.live_refresh_seconds) || 45);
+    if (!isFinite(seconds) || seconds < 30) seconds = 45;
+    liveTimer = setInterval(refreshLive, Math.max(30, seconds) * 1000);
+    document.addEventListener("visibilitychange", function () {
+      if (document.visibilityState === "visible") refreshLive();
+    });
+  }
+
+  function initPanels() {
+    var stored = readStored("aeigis-panels", {}) || {};
+    var panels = Array.prototype.slice.call(document.querySelectorAll("[data-collapsible]"));
+    panels.forEach(function (panel) {
+      var id = panel.id || panel.getAttribute("data-collapsible");
+      var button = panel.querySelector(".collapse-toggle");
+      var collapsed = stored[id] === true;
+      panel.classList.toggle("collapsed", collapsed);
+      if (!button) return;
+      button.setAttribute("aria-expanded", collapsed ? "false" : "true");
+      button.addEventListener("click", function () {
+        var next = !panel.classList.contains("collapsed");
+        panel.classList.toggle("collapsed", next);
+        button.setAttribute("aria-expanded", next ? "false" : "true");
+        var state = readStored("aeigis-panels", {}) || {};
+        state[id] = next;
+        writeStored("aeigis-panels", state);
+        if (!next) {
+          setTimeout(function () { renderAllCharts(); renderCharts(); }, 0);
+        }
+      });
+    });
+  }
+
+  function initSidebar() {
+    var links = Array.prototype.slice.call(document.querySelectorAll(".nav-link"));
+    function activate(hash) {
+      links.forEach(function (link) {
+        link.classList.toggle("active", link.getAttribute("href") === hash);
+      });
+    }
+    var sections = links.map(function (link) {
+      return document.querySelector(link.getAttribute("href"));
+    }).filter(Boolean);
+    if ("IntersectionObserver" in window) {
+      var observer = new IntersectionObserver(function (entries) {
+        entries.forEach(function (entry) {
+          if (entry.isIntersecting) activate("#" + entry.target.id);
+        });
+      }, { rootMargin: "-25% 0px -65% 0px", threshold: 0 });
+      sections.forEach(function (section) { observer.observe(section); });
+    }
+    links.forEach(function (link) {
+      link.addEventListener("click", function () {
+        activate(link.getAttribute("href"));
+      });
+    });
+    if (links.length) activate(links[0].getAttribute("href"));
+  }
+
   function syncThemeButton() {
     var dark = root.dataset.theme !== "light";
     var button = byId("themeToggle");
@@ -1794,7 +2268,13 @@ th.numeric { text-align: right; }
     renderAllCharts();
     renderCharts();
     bindChartControls();
+    renderLayerControls();
+    bindLayerControls();
+    initPanels();
+    initSidebar();
     syncThemeButton();
+    startLiveRefresh();
+    refreshLive();
     byId("themeToggle").addEventListener("click", function () {
       var next = root.dataset.theme === "light" ? "dark" : "light";
       root.dataset.theme = next;

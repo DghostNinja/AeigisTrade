@@ -59,12 +59,51 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Use cached candles only; do not refresh stale series from Deriv.",
     )
+    parser.add_argument(
+        "--serve",
+        action="store_true",
+        help="Serve the live dashboard and JSON endpoints instead of writing HTML.",
+    )
+    parser.add_argument(
+        "--host",
+        default="127.0.0.1",
+        help="Server bind host (default: 127.0.0.1).",
+    )
+    parser.add_argument(
+        "--port",
+        type=int,
+        default=8765,
+        help="Server port (default: 8765).",
+    )
+    parser.add_argument(
+        "--cache-ttl",
+        type=float,
+        default=25.0,
+        help="Seconds to cache live API source reads (default: 25).",
+    )
     return parser
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
     args = build_parser().parse_args(argv)
     from aeigis.dashboard.data import resolve_db_path
+
+    if args.serve:
+        from aeigis.dashboard.server import DashboardServer
+
+        server = DashboardServer(
+            args.db,
+            reports_dir=args.reports,
+            context_db=args.context_db,
+            session_id=args.session,
+            chart_cache=args.chart_cache,
+            host=args.host,
+            port=args.port,
+            cache_ttl=args.cache_ttl,
+            fetch_charts=not args.no_chart_fetch,
+        )
+        server.serve_forever()
+        return 0
 
     if args.fetch:
         from aeigis.context.service import collect_context

@@ -45,6 +45,18 @@ CHART_BAR_COUNTS: dict[Timeframe, int] = {
 DEFAULT_CHART_SYMBOLS: tuple[str, ...] = ("EUR/USD", "BTC/USD", "ETH/USD")
 STALE_PERIODS = 2
 
+CHART_LAYERS: tuple[dict[str, object], ...] = (
+    {"id": "order_blocks", "label": "Order Blocks", "default": True},
+    {"id": "structure", "label": "BOS/CHoCH", "default": True},
+    {"id": "fvg", "label": "FVG", "default": False},
+    {"id": "swings", "label": "Swing points", "default": False},
+    {"id": "trade", "label": "Trade levels", "default": True},
+    {"id": "equilibrium", "label": "Equilibrium", "default": True},
+)
+DEFAULT_LAYER_STATE: dict[str, bool] = {
+    str(layer["id"]): bool(layer["default"]) for layer in CHART_LAYERS
+}
+
 _BULL = "#1f9d55"
 _BEAR = "#d64545"
 _AMBER = "#d97706"
@@ -240,6 +252,134 @@ def _merge_overlays(*items: dict[str, Any]) -> dict[str, Any]:
         merged["priceLines"].extend(item.get("priceLines") or [])
     merged["markers"] = _sorted_markers(merged["markers"])
     return merged
+
+
+def layer_config() -> dict[str, Any]:
+    """Return the client layer definitions and clean declutter defaults."""
+    return {
+        "definitions": [dict(layer) for layer in CHART_LAYERS],
+        "defaults": dict(DEFAULT_LAYER_STATE),
+    }
+
+
+def _newest_value(items: Sequence[dict[str, Any]], key: str) -> Optional[int]:
+    newest: Optional[int] = None
+    for item in items:
+        value = item.get(key)
+        if value is None:
+            continue
+        try:
+            number = int(value)
+        except (TypeError, ValueError):
+            continue
+        if newest is None or number > newest:
+            newest = number
+    return newest
+
+
+def declutter_overlays(
+    overlays: dict[str, Any],
+    layers: Optional[dict[str, bool]] = None,
+    *,
+    declutter: bool = True,
+) -> dict[str, Any]:
+    """Filter chart overlays for the client layer toggles.
+
+    Clean defaults keep trade levels, the newest order block, BOS/CHoCH and the
+    equilibrium line. FVG, swing labels and older order blocks stay hidden until
+    the user switches them on. The most recent order block and structure event
+    are marked ``emphasis`` so the active setup stands out.
+    """
+    state = dict(DEFAULT_LAYER_STATE)
+    if layers:
+        for key, value in layers.items():
+            if key in state:
+                state[key] = bool(value)
+    result = _empty_overlays()
+
+    boxes = [box for box in overlays.get("boxes") or () if isinstance(box, dict)]
+    order_blocks = [
+        box for box in boxes if box.get("kind") == "ORDER_BLOCK"
+    ]
+    latest_ob = _newest_value(order_blocks, "startTime")
+    for box in boxes:
+        kind = box.get("kind")
+        if kind == "ORDER_BLOCK" and state["order_blocks"]:
+            if declutter and latest_ob is not None and box.get("startTime") != latest_ob:
+                continue
+            item = dict(box)
+            item["title"] = box.get("label") or "Order block"
+            item["label"] = "OB"
+            item["emphasis"] = box.get("startTime") == latest_ob
+            result["boxes"].append(item)
+        elif kind == "FVG" and state["fvg"]:
+            item = dict(box)
+            item["title"] = box.get("label") or "Fair value gap"
+            item["label"] = "FVG"
+            result["boxes"].append(item)
+
+    segments = [
+        segment
+        for segment in overlays.get("segments") or ()
+        if isinstance(segment, dict)
+    ]
+    latest_event = _newest_value(segments, "endTime")
+    if state["structure"]:
+        for segment in segments:
+            item = dict(segment)
+            item["title"] = segment.get("label") or segment.get("kind") or ""
+            item["label"] = str(segment.get("kind") or "BOS")
+            item["emphasis"] = segment.get("endTime") == latest_event
+            result["segments"].append(item)
+
+    markers = [
+        marker
+        for marker in overlays.get("markers") or ()
+        if isinstance(marker, dict)
+    ]
+    structure_kinds = {"BOS", "CHOCH", "CHoCH", "SETUP", "ZONE_TOUCH"}
+    for marker in markers:
+        kind = str(marker.get("kind") or "")
+        if kind == "SWING":
+            if not state["swings"]:
+                continue
+            item = dict(marker)
+            item["text"] = "" if declutter else item.get("text", "")
+        elif kind == "TRADE_ENTRY":
+            if not state["trade"]:
+                continue
+            item = dict(marker)
+        elif kind in structure_kinds:
+            if not state["structure"]:
+                continue
+            item = dict(marker)
+        else:
+            item = dict(marker)
+        result["markers"].append(item)
+    if declutter and state["swings"]:
+        swings = [item for item in result["markers"] if item.get("kind") == "SWING"]
+        swings.sort(key=lambda item: int(item.get("time") or 0))
+        keep = {id(item) for item in swings[-24:]}
+        result["markers"] = [
+            item
+            for item in result["markers"]
+            if item.get("kind") != "SWING" or id(item) in keep
+        ]
+
+    for line in overlays.get("priceLines") or ():
+        if not isinstance(line, dict):
+            continue
+        kind = str(line.get("kind") or "")
+        if kind == "EQUILIBRIUM":
+            if state["equilibrium"]:
+                result["priceLines"].append(dict(line))
+        elif kind in {"ENTRY", "STOP", "TARGET"}:
+            if state["trade"]:
+                result["priceLines"].append(dict(line))
+        else:
+            result["priceLines"].append(dict(line))
+
+    return result
 
 
 def overlays_from_bundle(bundle: AnalysisBundle) -> dict[str, Any]:
@@ -541,6 +681,7 @@ def build_chart_payload(
             for timeframe in timeframes
         },
         "cache": cache_info or {},
+        "layers": layer_config(),
         "series": series,
     }
 

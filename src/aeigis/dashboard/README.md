@@ -79,3 +79,42 @@ candlestick charts.
 
 Skip charts with `--no-charts`, force cache-only rendering with
 `--no-chart-fetch`, or choose another cache with `--chart-cache PATH`.
+
+## Live server and JSON endpoints
+
+Serve the page and live JSON from the same standard library HTTP server:
+
+```bash
+.venv/bin/python -m aeigis.dashboard --serve --db data/paper3d.db \
+  --port 8765 --cache-ttl 25
+```
+
+Open `http://127.0.0.1:8765/`. The page loads the embedded fallback payload,
+then fetches these endpoints on load and every 45 seconds:
+
+| Endpoint | Fresh source |
+|---|---|
+| `/api/overview` | SQLite journal session, metrics, equity and quality |
+| `/api/trades` | SQLite `forward_paper_trades` |
+| `/api/setups` | SQLite rejected decisions and missed setups |
+| `/api/calendar` | Forex Factory via the faireconomy mirror |
+| `/api/heatmap` | CoinGecko markets API |
+| `/api/candles?symbol=EUR/USD&tf=M15` | Deriv closed candles or the candle cache |
+
+Every source read goes through a short in-memory TTL cache. The default is 25
+seconds, controlled by `--cache-ttl`. A failed refresh returns the last cached
+payload with `live.stale` set, so a network outage does not blank the page.
+Calendar and heatmap fall back to the cached SQLite context when no live value
+has been read yet. Deriv credentials stay in the server process and are never
+sent to the browser. Use `--no-chart-fetch` to keep the candle endpoint on the
+local cache only.
+
+The page has a sticky sidebar nav with active section highlighting. Every major
+section is collapsible through its chevron button, and open or closed state is
+stored in `localStorage` under `aeigis-panels`. The chart layer control has an
+eye or eye-off button for Order Blocks, BOS/CHoCH, FVG, Swing points, Trade
+levels and Equilibrium. Layer state is stored under `aeigis-chart-layers`.
+Clean defaults show trade levels, the newest order block, BOS/CHoCH and
+Equilibrium. FVG, swing labels and older order blocks stay hidden until the
+user turns them on. Filtering happens in the browser, so toggling a layer does
+not refetch or rebuild the chart data.

@@ -88,7 +88,20 @@ Build the read only dashboard from the local journal and report JSON:
 It writes one self contained `dashboard.html` and never places orders. Add
 `--fetch` to pull the live economic calendar and crypto heatmap first. You can
 also run `.venv/bin/python -m aeigis.context collect --db data/paper3d.db`
-directly. See `src/aeigis/dashboard/README.md` for options.
+directly.
+
+For a live browser dashboard backed by fresh reads, run the small stdlib server:
+
+```
+.venv/bin/python -m aeigis.dashboard --serve --db data/paper3d.db --port 8765
+```
+
+Open `http://127.0.0.1:8765/`. The page fetches `/api/overview`,
+`/api/trades`, `/api/setups`, `/api/calendar`, `/api/heatmap` and
+`/api/candles` on load and refreshes them on an interval. Source reads are
+cached in memory for 25 seconds and fall back to the last good value when a
+source is down. Credentials stay in the server process. See
+`src/aeigis/dashboard/README.md` for options.
 
 ## MCP tools
 
