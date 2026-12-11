@@ -26,6 +26,8 @@ from aeigis.backtest.account import (
     mark_to_market,
     open_from_fill,
 )
+from aeigis.approval.proposals import record_trade_proposal
+from aeigis.approval.service import TradeApprovalService
 from aeigis.backtest.config import BacktestConfig
 from aeigis.backtest.execution import ExecutionModel
 from aeigis.backtest.market import MarketDataset
@@ -41,6 +43,7 @@ from aeigis.forward.models import (
     PerformanceSnapshot,
     SignalRecord,
 )
+from aeigis.modes.models import OperatingMode
 from aeigis.risk.engine import evaluate
 from aeigis.risk.models import RiskDecision
 from aeigis.smc.models import AnalysisBundle
@@ -216,12 +219,16 @@ class PaperEngine:
         *,
         session_id: Optional[str] = None,
         log: Optional[object] = None,
+        approval_service: Optional[TradeApprovalService] = None,
+        approval_mode: OperatingMode = OperatingMode.PAPER,
     ) -> None:
         if not symbols:
             raise ValueError("a paper engine needs at least one symbol")
         self.config = config
         self.session_id = session_id or f"paper:{config.config_hash[:16]}"
         self.log = log
+        self._approvals = approval_service
+        self._approval_mode = approval_mode
         self.execs: dict[str, ExecutionModel] = {}
         self.runtimes: dict[str, _Runtime] = {}
         for item in sorted(symbols, key=lambda value: value.symbol):
@@ -459,6 +466,21 @@ class PaperEngine:
                 decision=decision,
             )
             return
+
+        if self._approvals is not None:
+            record_trade_proposal(
+                self._approvals,
+                proposal,
+                risk_decision,
+                mode=self._approval_mode,
+                occurred_at=moment,
+                submitted_by="forward-paper",
+                data_reference=(
+                    f"forward:{self.session_id}:{proposal.setup_id}"
+                ),
+                strategy_version=ENGINE_VERSION,
+                config_hash=self.config.config_hash,
+            )
 
         approved_volume = risk_decision.final_volume
         if approved_volume is None:
@@ -741,11 +763,15 @@ def run_paper_session(
     *,
     session_id: Optional[str] = None,
     log: Optional[object] = None,
+    approval_service: Optional[TradeApprovalService] = None,
+    approval_mode: OperatingMode = OperatingMode.PAPER,
 ) -> ForwardResult:
     """Replay a validated candle dataset through the deterministic paper engine.
 
     This is the function used both by recorded-data tests and by the live-poll
-    wrapper (which feeds incrementally fetched closed candles instead).
+    wrapper (which feeds incrementally fetched closed candles instead). When an
+    approval service is supplied, risk-approved proposals are also recorded as
+    PENDING_APPROVAL for the human gate; paper fills are unchanged.
     """
     cfg = config or BacktestConfig()
     resolved_id = session_id or (
@@ -753,7 +779,14 @@ def run_paper_session(
         f"{dataset.data_start.isoformat()}"
     )
     symbols = ForwardSymbol.from_dataset(dataset)
-    engine = PaperEngine(cfg, symbols, session_id=resolved_id, log=log)
+    engine = PaperEngine(
+        cfg,
+        symbols,
+        session_id=resolved_id,
+        log=log,
+        approval_service=approval_service,
+        approval_mode=approval_mode,
+    )
     if log is not None:
         log.start_session(
             session_id=resolved_id,

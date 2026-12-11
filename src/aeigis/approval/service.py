@@ -219,6 +219,14 @@ class TradeApprovalService:
             if decision.approved
             else ApprovalAction.RISK_REJECTED
         )
+        event_payload = {
+            "risk_input_hash": decision.input_hash,
+            "risk_config_hash": decision.config_hash,
+            "risk_approved": decision.approved,
+            "rationale": list(proposal.rationale),
+        }
+        if payload:
+            event_payload.update(payload)
         self._store.append_event(
             ApprovalEvent(
                 event_id=0,
@@ -230,12 +238,7 @@ class TradeApprovalService:
                 actor=submitted_by,
                 human_authorized=False,
                 reason="risk verdict recorded",
-                payload=payload
-                or {
-                    "risk_input_hash": decision.input_hash,
-                    "risk_config_hash": decision.config_hash,
-                    "risk_approved": decision.approved,
-                },
+                payload=event_payload,
             )
         )
         self._audit(
