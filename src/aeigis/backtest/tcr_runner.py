@@ -60,7 +60,7 @@ def fetch_tcr_dataset(
             m15_count=total_days * 96 + 400,
             m5_count=total_days * 288 + 600,
             page_size=DEFAULT_PAGE_SIZE,
-            paper_min_volume=None,
+            paper_min_volume=Decimal("0.01"),
         )
         for symbol in symbols
     )
@@ -228,10 +228,28 @@ def run_live_tcr_backtest(
     if preset == "tcr":
         config = BacktestConfig.tcr(initial_balance=balance)
     elif preset == "tcr_tuned":
+        from aeigis.risk.config import RiskConfig
         from aeigis.smc.config import SMCPresets
 
         config = BacktestConfig.tcr(
-            initial_balance=balance, smc=SMCPresets.tcr_tuned()
+            initial_balance=balance,
+            smc=SMCPresets.tcr_tuned(),
+            risk=RiskConfig(
+                risk_per_trade_pct=Decimal("1.5"),
+                max_total_exposure_pct=Decimal("5000"),
+            ),
+        )
+    elif preset == "baseline":
+        from aeigis.risk.config import RiskConfig
+        from aeigis.smc.config import SMCPresets
+
+        config = BacktestConfig.tcr(
+            initial_balance=balance,
+            smc=SMCPresets.baseline(),
+            risk=RiskConfig(
+                risk_per_trade_pct=Decimal("1.5"),
+                max_total_exposure_pct=Decimal("5000"),
+            ),
         )
     elif preset == "legacy":
         from aeigis.risk.config import RiskConfig

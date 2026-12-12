@@ -168,6 +168,33 @@ class SMCPresets:
             "min_target_clearance": 0.25,
             "ob_max_tests": 3,
             "continuation_preference": True,
+            "rejection_close_beyond_midpoint": False,
+            "setup_ttl_bars": 60,
+        }
+        values.update(overrides)
+        return SMCConfig(**values)
+
+    @staticmethod
+    def baseline(**overrides: object) -> SMCConfig:
+        """Clean baseline: core SMC only (H4 bias, BOS, order-block retest) with
+        a 1:3 target and London/New York session filter. No stacked quality
+        gates (no sweep, inducement, FVG or premium/discount requirements).
+        Meant to produce a tradeable sample so the edge can be measured."""
+        values: dict[str, object] = {
+            "require_liquidity_sweep": False,
+            "require_inducement": False,
+            "require_fvg_in_ob": False,
+            "require_premium_discount_entry": False,
+            "fvg_or_premium": False,
+            "require_trade_window": True,
+            "trade_windows": ("08:00-12:00", "13:00-17:00"),
+            "trade_timezone_offset_minutes": TCR_TIMEZONE_OFFSET_MINUTES,
+            "target_r_multiple": 3.0,
+            "min_target_clearance": 0.0,
+            "ob_max_tests": 5,
+            "continuation_preference": False,
+            "rejection_close_beyond_midpoint": False,
+            "setup_ttl_bars": 60,
         }
         values.update(overrides)
         return SMCConfig(**values)
