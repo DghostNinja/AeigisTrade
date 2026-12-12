@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import re
 import threading
+import time
 import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
@@ -12,10 +13,13 @@ from aeigis.contracts.enums import Timeframe, Venue
 from aeigis.context.calendar import parse_events
 from aeigis.context.heatmap import build_heatmap, parse_markets
 from aeigis.dashboard import DEFAULT_LAYER_STATE
+from aeigis.dashboard.charts import read_market_candles
 from aeigis.dashboard.server import DashboardServer, TTLCache
 from aeigis.data.store import MarketDataStore
 from tests.unit.smc_fixtures import (
     H4_BULLISH,
+    H4_START,
+    M15_BOS,
     M15_START,
     SYMBOL,
     bullish_h4,
@@ -281,3 +285,218 @@ def test_page_and_candles_endpoint_support_full_timeframe_ladder(
     finally:
         server.shutdown()
 
+
+
+def _rows_for(timeframe: Timeframe):
+    return H4_BULLISH if timeframe is Timeframe.H4 else M15_BOS
+
+
+def _deriv_series(timeframe: Timeframe):
+    start = H4_START if timeframe is Timeframe.H4 else M15_START
+    return [
+        candle.model_copy(update={"venue": Venue.DERIV})
+        for candle in make_series(timeframe, _rows_for(timeframe), start)
+    ]
+
+
+def test_candles_serve_stale_cache_immediately_and_refresh_in_background(
+    tmp_path: Path,
+) -> None:
+    db, reports = _make_fixture(tmp_path)
+    cache = tmp_path / "charts.db"
+    _seed_chart_cache(cache)
+
+    class BlockingAdapter:
+        def __init__(self) -> None:
+            self.started = threading.Event()
+            self.release = threading.Event()
+            self.calls = 0
+
+        def get_candles(self, symbol, timeframe, *, count=None, include_forming=False):
+            self.calls += 1
+            self.started.set()
+            self.release.wait(3.0)
+            return _deriv_series(timeframe)
+
+    adapter = BlockingAdapter()
+    stale_now = datetime(2026, 12, 12, 12, 0, tzinfo=UTC)
+    server = DashboardServer(
+        db,
+        reports_dir=reports,
+        chart_cache=cache,
+        fetch_charts=True,
+        adapter=adapter,
+        warm_cache=False,
+        symbols=(SYMBOL,),
+        timeframes=(Timeframe.H4, Timeframe.M15, Timeframe.M5),
+        cache_ttl=0.0,
+        now=lambda: stale_now,
+    )
+    try:
+        start = time.monotonic()
+        payload = server.candles(SYMBOL, "M15")
+        elapsed = time.monotonic() - start
+        assert elapsed < 1.5
+        assert payload["bars"]
+        assert payload["live"]["cached"] is True
+        assert payload["live"]["stale"] is True
+        assert adapter.started.wait(1.0)
+        adapter.release.set()
+        for _ in range(100):
+            with server._chart_refresh_lock:
+                if not server._chart_refreshing:
+                    break
+            time.sleep(0.02)
+        assert adapter.calls >= 1
+    finally:
+        adapter.release.set()
+        server.shutdown()
+
+
+def test_cold_candles_miss_fetches_with_fake_adapter(tmp_path: Path) -> None:
+    db, reports = _make_fixture(tmp_path)
+    cache = tmp_path / "charts.db"
+
+    class FakeAdapter:
+        def __init__(self) -> None:
+            self.calls = 0
+
+        def get_candles(self, symbol, timeframe, *, count=None, include_forming=False):
+            self.calls += 1
+            return _deriv_series(timeframe)
+
+    adapter = FakeAdapter()
+    server = DashboardServer(
+        db,
+        reports_dir=reports,
+        chart_cache=cache,
+        fetch_charts=True,
+        adapter=adapter,
+        warm_cache=False,
+        symbols=(SYMBOL,),
+        timeframes=(Timeframe.H4, Timeframe.M15, Timeframe.M5),
+        cold_fetch_timeout=2.0,
+        now=lambda: NOW,
+    )
+    try:
+        payload = server.candles(SYMBOL, "M15")
+        assert payload["bars"]
+        assert payload["live"]["cached"] is False
+        assert not payload["live"].get("error")
+        assert adapter.calls >= 1
+    finally:
+        server.shutdown()
+
+
+def test_cold_candles_miss_is_capped_by_timeout(tmp_path: Path) -> None:
+    db, reports = _make_fixture(tmp_path)
+    cache = tmp_path / "charts.db"
+
+    class HangingAdapter:
+        def __init__(self) -> None:
+            self.release = threading.Event()
+
+        def get_candles(self, symbol, timeframe, *, count=None, include_forming=False):
+            self.release.wait(3.0)
+            return []
+
+    adapter = HangingAdapter()
+    server = DashboardServer(
+        db,
+        reports_dir=reports,
+        chart_cache=cache,
+        fetch_charts=True,
+        adapter=adapter,
+        warm_cache=False,
+        symbols=(SYMBOL,),
+        timeframes=(Timeframe.H4, Timeframe.M15, Timeframe.M5),
+        cold_fetch_timeout=0.05,
+        now=lambda: NOW,
+    )
+    try:
+        start = time.monotonic()
+        payload = server.candles(SYMBOL, "M15")
+        elapsed = time.monotonic() - start
+        assert elapsed < 1.0
+        assert payload["bars"] == []
+        assert payload["live"]["cached"] is False
+        assert "timed out" in (payload["live"].get("error") or "").lower()
+    finally:
+        adapter.release.set()
+        server.shutdown()
+
+
+def test_warm_chart_cache_prefetches_the_requested_ladder(tmp_path: Path) -> None:
+    db, reports = _make_fixture(tmp_path)
+    cache = tmp_path / "charts.db"
+
+    class FakeAdapter:
+        def __init__(self) -> None:
+            self.calls: list[tuple[str, Timeframe]] = []
+
+        def get_candles(self, symbol, timeframe, *, count=None, include_forming=False):
+            self.calls.append((symbol, timeframe))
+            return _deriv_series(timeframe)
+
+    adapter = FakeAdapter()
+    server = DashboardServer(
+        db,
+        reports_dir=reports,
+        chart_cache=cache,
+        fetch_charts=True,
+        adapter=adapter,
+        warm_cache=False,
+        symbols=(SYMBOL,),
+        now=lambda: NOW,
+    )
+    try:
+        info = server.warm_chart_cache(
+            symbols=(SYMBOL,),
+            timeframes=(Timeframe.M15, Timeframe.H4),
+        )
+        assert info["fetched"] == 2
+        assert set(adapter.calls) == {
+            (SYMBOL, Timeframe.M15),
+            (SYMBOL, Timeframe.H4),
+        }
+        market, _ = read_market_candles(
+            cache,
+            symbols=[SYMBOL],
+            timeframes=(Timeframe.M15, Timeframe.H4),
+            now=NOW,
+        )
+        assert market[(SYMBOL, Timeframe.M15)]
+        assert market[(SYMBOL, Timeframe.H4)]
+    finally:
+        server.shutdown()
+
+
+def test_dashboard_client_has_loading_latest_wins_and_touch_states(
+    tmp_path: Path,
+) -> None:
+    db, reports = _make_fixture(tmp_path)
+    server = DashboardServer(
+        db,
+        reports_dir=reports,
+        fetch_charts=False,
+        symbols=(SYMBOL,),
+        timeframes=(Timeframe.H4, Timeframe.M15, Timeframe.M5),
+        now=lambda: NOW,
+    )
+    html = server.render_page()
+    for marker in (
+        "AbortController",
+        "candleRequestSeq",
+        "Loading ",
+        "setChartLoading",
+        "Could not load ",
+        "syncChartControls",
+        "updateChartActiveStates",
+        "touch-action: manipulation",
+        "touch-action: pan-x",
+        "min-height: 40px",
+        "aria-busy",
+    ):
+        assert marker in html
+    for char in DASH_CHARS:
+        assert char not in html

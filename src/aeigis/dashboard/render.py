@@ -305,6 +305,8 @@ h1 {
   gap: 6px;
   align-items: center;
   min-width: 0;
+  touch-action: pan-x;
+  -webkit-overflow-scrolling: touch;
 }
 .chart-group-label {
   color: var(--faint);
@@ -314,22 +316,41 @@ h1 {
   text-transform: uppercase;
 }
 .chart-button {
-  min-height: 32px;
-  padding: 5px 11px;
+  min-height: 40px;
+  min-width: 40px;
+  padding: 8px 13px;
   border: 1px solid var(--border);
   border-radius: 999px;
   background: var(--surface-2);
   color: var(--muted);
-  font-size: 0.76rem;
+  font-size: 0.78rem;
   font-weight: 620;
   cursor: pointer;
-  transition: color 0.15s ease, border-color 0.15s ease, background-color 0.15s ease;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: color 0.15s ease, border-color 0.15s ease, background-color 0.15s ease, transform 0.1s ease;
 }
 .chart-button:hover { color: var(--text); border-color: var(--border-strong); }
+.chart-button:active {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
+  background: var(--accent-soft);
+  color: var(--accent);
+  transform: scale(0.97);
+}
+.chart-button:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 65%, transparent);
+  outline-offset: 2px;
+}
 .chart-button[aria-pressed="true"] {
   border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
   background: var(--accent-soft);
   color: var(--accent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 25%, transparent);
+}
+.hint.error { color: var(--red); }
+.chip.error {
+  border-color: color-mix(in srgb, var(--red) 55%, var(--border));
+  color: var(--red);
 }
 .chart-stage {
   position: relative;
@@ -342,6 +363,21 @@ h1 {
   background: var(--bg-elev);
 }
 .chart-stage .chart-empty { border: 0; height: 100%; }
+.chart-stage.is-loading::after {
+  content: "Loading candles...";
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: color-mix(in srgb, var(--bg-elev) 74%, transparent);
+  color: var(--muted);
+  font-size: 0.85rem;
+  font-weight: 600;
+  text-align: center;
+  pointer-events: none;
+}
 .chart-overlay {
   position: absolute;
   inset: 0;
@@ -652,16 +688,23 @@ th.numeric { text-align: right; }
   .heatmap-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 }
 @media (max-width: 760px) {
-  .chart-toolbar { flex-direction: column; align-items: stretch; }
-  .chart-group { width: 100%; }
+  .chart-toolbar { flex-direction: column; align-items: stretch; gap: 12px; }
+  .chart-group {
+    width: 100%;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+  }
   .chart-scroll {
     flex-wrap: nowrap;
     overflow-x: auto;
-    padding-bottom: 3px;
+    touch-action: pan-x;
+    padding: 2px 2px 8px;
     scrollbar-width: thin;
     -webkit-overflow-scrolling: touch;
   }
-  .chart-scroll .chart-button { flex: none; }
+  .chart-scroll .chart-button { flex: 0 0 auto; }
+  .chart-button { min-height: 40px; padding: 8px 14px; font-size: 0.8rem; }
   .table-wrap { padding: 0; overflow: visible; border: 0; background: none; box-shadow: none; }
   table { display: block; min-width: 0; }
   thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
@@ -1791,9 +1834,32 @@ th.numeric { text-align: right; }
     return bySymbol ? bySymbol[timeframe] : null;
   }
 
+  function chartScrollLeft(id) {
+    var holder = byId(id);
+    var strip = holder ? holder.querySelector(".chart-scroll") : null;
+    return strip ? strip.scrollLeft : 0;
+  }
+
+  function restoreChartScroll(id, value) {
+    var holder = byId(id);
+    var strip = holder ? holder.querySelector(".chart-scroll") : null;
+    if (strip) strip.scrollLeft = value;
+  }
+
+  function updateChartActiveStates() {
+    Array.prototype.forEach.call(document.querySelectorAll("[data-chart-symbol]"), function (button) {
+      button.setAttribute("aria-pressed", button.getAttribute("data-chart-symbol") === chartState.symbol ? "true" : "false");
+    });
+    Array.prototype.forEach.call(document.querySelectorAll("[data-chart-timeframe]"), function (button) {
+      button.setAttribute("aria-pressed", button.getAttribute("data-chart-timeframe") === chartState.timeframe ? "true" : "false");
+    });
+  }
+
   function renderChartControls(payload) {
     var symbols = payload.symbols || [];
     var timeframes = payload.timeframes || [];
+    var symbolOffset = chartScrollLeft("chartSymbols");
+    var timeframeOffset = chartScrollLeft("chartTimeframes");
     byId("chartSymbols").innerHTML =
       '<span class="chart-group-label">Symbol</span>' +
       '<span class="chart-scroll">' +
@@ -1808,6 +1874,39 @@ th.numeric { text-align: right; }
         var active = timeframe === chartState.timeframe ? ' aria-pressed="true"' : ' aria-pressed="false"';
         return '<button type="button" class="chart-button" data-chart-timeframe="' + esc(timeframe) + '"' + active + ">" + esc(timeframe) + "</button>";
       }).join("") + "</span>";
+    restoreChartScroll("chartSymbols", symbolOffset);
+    restoreChartScroll("chartTimeframes", timeframeOffset);
+  }
+
+  function syncChartControls(payload) {
+    var holder = byId("chartSymbols");
+    if (!holder || !holder.querySelector("[data-chart-symbol]")) {
+      renderChartControls(payload);
+      return;
+    }
+    updateChartActiveStates();
+  }
+
+  function setChartHint(text, isError) {
+    var hint = byId("chartsHint");
+    if (!hint) return;
+    hint.textContent = text;
+    hint.classList.toggle("error", !!isError);
+  }
+
+  function setChartLoading(loading) {
+    var stage = byId("chartStage");
+    if (!stage) return;
+    stage.classList.toggle("is-loading", !!loading);
+    if (loading) stage.setAttribute("aria-busy", "true");
+    else stage.removeAttribute("aria-busy");
+  }
+
+  function showChartError(symbol, timeframe, error) {
+    var message = String((error && (error.message || error)) || "Unknown error");
+    setChartLoading(false);
+    setChartHint("Could not load " + symbol + " " + timeframe + ": " + message, true);
+    byId("chartLegend").innerHTML = '<span class="chip error">Chart load failed: ' + esc(message) + "</span>";
   }
 
   function seriesHasBars(payload, symbol, timeframe) {
@@ -1815,11 +1914,34 @@ th.numeric { text-align: right; }
     return !!(data && data.bars && data.bars.length);
   }
 
-  function loadCandles(symbol, timeframe) {
+  var candleRequestSeq = 0;
+  var candleAbort = null;
+
+  function loadCandles(symbol, timeframe, options) {
+    options = options || {};
+    var showLoading = options.loading !== false;
+    var abortPrevious = options.abortPrevious !== false;
+    var requestId = candleRequestSeq + 1;
+    candleRequestSeq = requestId;
+    if (abortPrevious && candleAbort) {
+      try { candleAbort.abort(); } catch (error) {}
+    }
+    var controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+    candleAbort = controller;
+    if (showLoading) {
+      setChartHint("Loading " + symbol + " " + timeframe + "...", false);
+      setChartLoading(true);
+    }
     var url = "/api/candles?symbol=" + encodeURIComponent(symbol) + "&tf=" + encodeURIComponent(timeframe);
-    return fetchJson(url).then(function (payload) {
+    return fetchJson(url, controller ? controller.signal : null).then(function (payload) {
+      if (requestId !== candleRequestSeq) return;
+      if (candleAbort === controller) candleAbort = null;
       applyCandles(payload, symbol, timeframe);
     }).catch(function (error) {
+      if (error && error.name === "AbortError") return;
+      if (requestId !== candleRequestSeq) return;
+      if (candleAbort === controller) candleAbort = null;
+      showChartError(symbol, timeframe, error);
       setLiveStatus("Offline", error);
     });
   }
@@ -1827,7 +1949,7 @@ th.numeric { text-align: right; }
   function setChartSelection(payload, symbol, timeframe) {
     if (payload.symbols && payload.symbols.indexOf(symbol) >= 0) chartState.symbol = symbol;
     if (payload.timeframes && payload.timeframes.indexOf(timeframe) >= 0) chartState.timeframe = timeframe;
-    renderChartControls(payload);
+    syncChartControls(payload);
     if (seriesHasBars(payload, chartState.symbol, chartState.timeframe)) {
       renderCandlestick(payload);
     } else {
@@ -1960,6 +2082,9 @@ th.numeric { text-align: right; }
 
   function renderCandlestick(payload) {
     var data = chartSeries(payload, chartState.symbol, chartState.timeframe);
+    setChartLoading(false);
+    var hint = byId("chartsHint");
+    if (hint) hint.classList.remove("error");
     setLayerTimeframe(chartState.timeframe);
     var stage = byId("chartStage");
     destroyCandlestick();
@@ -2108,8 +2233,10 @@ th.numeric { text-align: right; }
     });
   }
 
-  function fetchJson(url) {
-    return fetch(url, { cache: "no-store", headers: { Accept: "application/json" } }).then(function (response) {
+  function fetchJson(url, signal) {
+    var options = { cache: "no-store", headers: { Accept: "application/json" } };
+    if (signal) options.signal = signal;
+    return fetch(url, options).then(function (response) {
       if (!response.ok) throw new Error(url + " returned " + response.status);
       return response.json();
     });
@@ -2172,7 +2299,7 @@ th.numeric { text-align: right; }
     charts.default = charts.default || { symbol: symbol, timeframe: timeframe };
     chartState.symbol = symbol;
     chartState.timeframe = timeframe;
-    renderChartControls(charts);
+    syncChartControls(charts);
     renderCandlestick(charts);
     if (payload.live && payload.live.generated_at) {
       setLiveStatus("Live " + new Date(payload.live.generated_at).toLocaleTimeString(), payload.live.error ? new Error(payload.live.error) : null);
@@ -2213,7 +2340,10 @@ th.numeric { text-align: right; }
       var defaults = (DATA.charts && DATA.charts.default) || {};
       var symbol = chartState.symbol || defaults.symbol || "EUR/USD";
       var timeframe = chartState.timeframe || defaults.timeframe || "M15";
-      return loadCandles(symbol, timeframe).then(function () { return failures; });
+      return loadCandles(symbol, timeframe, {
+        loading: !chartState.chart,
+        abortPrevious: false
+      }).then(function () { return failures; });
     }).then(function (count) {
       var stamp = new Date().toLocaleTimeString();
       setLiveStatus(count ? "Partial " + stamp : "Live " + stamp, count ? new Error("Some live sources were unavailable") : null);

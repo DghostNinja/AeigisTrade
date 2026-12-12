@@ -33,10 +33,12 @@ from aeigis.dashboard.charts import (
     CHART_TIMEFRAMES,
     DEFAULT_CHART_SYMBOLS,
     STRATEGY_TIMEFRAMES,
+    _default_adapter,
     build_chart_payload,
     default_cache_path,
+    fetch_market_candles,
     layer_config,
-    load_market_candles,
+    read_market_candles,
 )
 from aeigis.dashboard.data import load_dashboard_data, resolve_db_path
 from aeigis.dashboard.render import render_dashboard
@@ -152,6 +154,10 @@ class DashboardServer:
         settings: Any = None,
         now: Optional[Callable[[], datetime]] = None,
         clock: Callable[[], float] = time.monotonic,
+        cold_fetch_timeout: float = 5.0,
+        refresh_timeout: float = 30.0,
+        warm_cache: Optional[bool] = None,
+        warm_interval: float = 120.0,
     ) -> None:
         self.db_path = resolve_db_path(db)
         self.reports_dir = reports_dir
@@ -169,7 +175,17 @@ class DashboardServer:
         self.settings = settings or load_settings()
         self._now = now or now_utc
         self.cache = TTLCache(cache_ttl, clock=clock)
-        self._chart_lock = threading.Lock()
+        self.cold_fetch_timeout = float(cold_fetch_timeout)
+        self.refresh_timeout = float(refresh_timeout)
+        self.warm_cache = bool(fetch_charts) if warm_cache is None else bool(warm_cache)
+        self.warm_interval = max(10.0, float(warm_interval))
+        self._chart_refreshing: set[str] = set()
+        self._chart_refresh_lock = threading.Lock()
+        self._adapter_lock = threading.Lock()
+        self._adapter_ready = False
+        self._shared_adapter: Any = None
+        self._warm_stop = threading.Event()
+        self._warm_thread: Optional[threading.Thread] = None
         self._httpd: Optional[ThreadingHTTPServer] = None
 
     def _moment(self) -> datetime:
@@ -353,29 +369,149 @@ class DashboardServer:
             return STRATEGY_TIMEFRAMES
         return (timeframe,)
 
-    def _candles_for_symbol(
-        self, symbol: str, timeframe: Timeframe
+    def _chart_cache_path(self) -> Path:
+        return Path(self.chart_cache or default_cache_path(self.db_path))
+
+    def _fetch_adapter(self) -> Any:
+        """Return the injected adapter or one lazily built default adapter."""
+        if self.adapter is not None:
+            return self.adapter
+        if not self.fetch_charts:
+            return None
+        with self._adapter_lock:
+            if not self._adapter_ready:
+                self._adapter_ready = True
+                try:
+                    self._shared_adapter = _default_adapter()
+                except Exception:  # noqa: BLE001 - Deriv may be unconfigured
+                    self._shared_adapter = None
+            return self._shared_adapter
+
+    def _build_candles_payload(
+        self,
+        symbol: str,
+        timeframe: Timeframe,
+        market: Mapping[tuple[str, Timeframe], Sequence[Any]],
+        cache_info: Mapping[str, Any],
+        *,
+        cached: bool,
+        stale: bool,
+        generated_at: str,
     ) -> dict[str, Any]:
-        cache_path = self.chart_cache or default_cache_path(self.db_path)
-        needed = self._needed_timeframes(timeframe)
-        with self._chart_lock:
-            market, cache_info = load_market_candles(
-                cache_path,
+        trades = self._snapshot()["value"].get("trades") or []
+        payload = build_chart_payload(
+            dict(market),
+            symbols=[symbol],
+            timeframes=[timeframe],
+            trades=trades,
+            cache_info=dict(cache_info),
+            now=self._moment(),
+        )
+        info: dict[str, Any] = {
+            "cached": cached,
+            "stale": stale,
+            "age_seconds": 0.0,
+        }
+        errors = cache_info.get("errors") or ()
+        if errors:
+            info["error"] = "; ".join(str(item) for item in errors)
+        return {
+            "symbol": symbol,
+            "timeframe": timeframe.value,
+            "generated_at": payload.get("generated_at") or generated_at,
+            "bars": (payload.get("series") or {}).get(symbol, {})
+            .get(timeframe.value, {})
+            .get("bars")
+            or [],
+            "overlays": (payload.get("series") or {}).get(symbol, {})
+            .get(timeframe.value, {})
+            .get("overlays")
+            or {},
+            "summary": (payload.get("series") or {}).get(symbol, {})
+            .get(timeframe.value, {})
+            .get("summary")
+            or {},
+            "cache": payload.get("cache") or {},
+            "layers": payload.get("layers") or layer_config(),
+            "live": _live_status(info, generated_at),
+        }
+
+    def _schedule_chart_refresh(
+        self, symbol: str, timeframes: Sequence[Timeframe]
+    ) -> None:
+        """Refresh expired cache rows in the background, once per key."""
+        if not self.fetch_charts:
+            return
+        key = f"{symbol}:{','.join(tf.value for tf in timeframes)}"
+        with self._chart_refresh_lock:
+            if key in self._chart_refreshing:
+                return
+            self._chart_refreshing.add(key)
+        thread = threading.Thread(
+            target=self._chart_refresh_worker,
+            args=(key, symbol, tuple(timeframes)),
+            daemon=True,
+        )
+        thread.start()
+
+    def _chart_refresh_worker(
+        self, key: str, symbol: str, timeframes: Sequence[Timeframe]
+    ) -> None:
+        try:
+            fetch_market_candles(
+                self._chart_cache_path(),
                 symbols=[symbol],
-                timeframes=needed,
-                adapter=self.adapter,
-                fetch=self.fetch_charts,
+                timeframes=timeframes,
+                adapter=self._fetch_adapter(),
                 now=self._moment(),
+                timeout=self.refresh_timeout,
+                build_adapter=False,
             )
-            trades = self._snapshot()["value"].get("trades") or []
-            return build_chart_payload(
-                market,
-                symbols=[symbol],
-                timeframes=[timeframe],
-                trades=trades,
-                cache_info=cache_info,
-                now=self._moment(),
-            )
+        except Exception:  # noqa: BLE001 - background upkeep never crashes
+            pass
+        finally:
+            with self._chart_refresh_lock:
+                self._chart_refreshing.discard(key)
+
+    def warm_chart_cache(
+        self,
+        *,
+        symbols: Optional[Sequence[str]] = None,
+        timeframes: Optional[Sequence[Timeframe]] = None,
+    ) -> dict[str, Any]:
+        """Prefetch the default symbols across the full timeframe ladder."""
+        if not self.fetch_charts:
+            return {"fetched": 0, "reused": 0, "stale": [], "errors": []}
+        _market, info = fetch_market_candles(
+            self._chart_cache_path(),
+            symbols=tuple(symbols or self.symbols),
+            timeframes=tuple(timeframes or CHART_TIMEFRAMES),
+            adapter=self._fetch_adapter(),
+            now=self._moment(),
+            timeout=self.refresh_timeout,
+            build_adapter=False,
+        )
+        return info
+
+    def _warm_loop(self) -> None:
+        while not self._warm_stop.is_set():
+            try:
+                self.warm_chart_cache()
+            except Exception:  # noqa: BLE001 - warming is best effort
+                pass
+            if self._warm_stop.wait(self.warm_interval):
+                break
+
+    def start_cache_warming(self) -> None:
+        if not self.warm_cache or not self.fetch_charts:
+            return
+        if self._warm_thread is not None and self._warm_thread.is_alive():
+            return
+        self._warm_stop.clear()
+        self._warm_thread = threading.Thread(
+            target=self._warm_loop, daemon=True
+        )
+        self._warm_thread.start()
 
     def candles(
         self, symbol: Optional[str] = None, timeframe: Optional[str] = None
@@ -391,26 +527,39 @@ class DashboardServer:
             raise ValueError(
                 f"unsupported timeframe {raw}; choose one of {allowed}"
             ) from exc
-        info = self.cache.resolve(
-            f"candles:{chosen_symbol}:{tf.value}",
-            lambda: self._candles_for_symbol(chosen_symbol, tf),
+        generated_at = self._moment().isoformat(timespec="seconds")
+        needed = self._needed_timeframes(tf)
+        cache_path = self._chart_cache_path()
+        market, cache_info = read_market_candles(
+            cache_path,
+            symbols=[chosen_symbol],
+            timeframes=needed,
+            now=self._moment(),
         )
-        payload = info["value"]
-        if chosen_symbol not in (payload.get("series") or {}):
-            raise ValueError(f"no series available for {chosen_symbol}")
-        series = payload["series"][chosen_symbol].get(tf.value) or {}
-        now = payload.get("generated_at") or self._moment().isoformat()
-        return {
-            "symbol": chosen_symbol,
-            "timeframe": tf.value,
-            "generated_at": now,
-            "bars": series.get("bars") or [],
-            "overlays": series.get("overlays") or {},
-            "summary": series.get("summary") or {},
-            "cache": payload.get("cache") or {},
-            "layers": payload.get("layers") or layer_config(),
-            "live": _live_status(info, now),
-        }
+        requested_present = bool(market.get((chosen_symbol, tf)))
+        served_from_cache = requested_present
+        if not requested_present and self.fetch_charts:
+            market, cache_info = fetch_market_candles(
+                cache_path,
+                symbols=[chosen_symbol],
+                timeframes=needed,
+                adapter=self._fetch_adapter(),
+                now=self._moment(),
+                timeout=self.cold_fetch_timeout,
+            )
+            served_from_cache = False
+        elif requested_present and cache_info.get("stale"):
+            self._schedule_chart_refresh(chosen_symbol, needed)
+        payload = self._build_candles_payload(
+            chosen_symbol,
+            tf,
+            market,
+            cache_info,
+            cached=served_from_cache,
+            stale=bool(cache_info.get("stale")),
+            generated_at=generated_at,
+        )
+        return payload
 
     def _empty_charts(self) -> dict[str, Any]:
         data = self._snapshot()["value"]
@@ -512,6 +661,7 @@ class DashboardServer:
         )
         httpd.daemon_threads = True
         self._httpd = httpd
+        self.start_cache_warming()
         return httpd
 
     @property
@@ -530,6 +680,10 @@ class DashboardServer:
             httpd.server_close()
 
     def shutdown(self) -> None:
+        self._warm_stop.set()
+        if self._warm_thread is not None and self._warm_thread.is_alive():
+            self._warm_thread.join(timeout=2.0)
+        self._warm_thread = None
         if self._httpd is not None:
             self._httpd.shutdown()
             self._httpd.server_close()
@@ -552,6 +706,10 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--cache-ttl", type=float, default=DEFAULT_CACHE_TTL)
     parser.add_argument("--no-chart-fetch", action="store_true")
+    parser.add_argument("--no-cache-warm", action="store_true")
+    parser.add_argument("--cold-fetch-timeout", type=float, default=5.0)
+    parser.add_argument("--refresh-timeout", type=float, default=30.0)
+    parser.add_argument("--warm-interval", type=float, default=120.0)
     args = parser.parse_args(argv)
     server = DashboardServer(
         args.db,
@@ -563,6 +721,10 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         port=args.port,
         cache_ttl=args.cache_ttl,
         fetch_charts=not args.no_chart_fetch,
+        cold_fetch_timeout=args.cold_fetch_timeout,
+        refresh_timeout=args.refresh_timeout,
+        warm_cache=False if args.no_cache_warm else None,
+        warm_interval=args.warm_interval,
     )
     server.serve_forever()
     return 0

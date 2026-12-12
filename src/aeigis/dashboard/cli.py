@@ -81,6 +81,29 @@ def build_parser() -> argparse.ArgumentParser:
         default=25.0,
         help="Seconds to cache live API source reads (default: 25).",
     )
+    parser.add_argument(
+        "--no-cache-warm",
+        action="store_true",
+        help="Do not prefetch chart candles in the background.",
+    )
+    parser.add_argument(
+        "--cold-fetch-timeout",
+        type=float,
+        default=5.0,
+        help="Seconds to wait for a cold chart fetch (default: 5).",
+    )
+    parser.add_argument(
+        "--refresh-timeout",
+        type=float,
+        default=30.0,
+        help="Seconds allowed for a background chart refresh (default: 30).",
+    )
+    parser.add_argument(
+        "--warm-interval",
+        type=float,
+        default=120.0,
+        help="Seconds between background cache warm passes (default: 120).",
+    )
     return parser
 
 
@@ -101,6 +124,10 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             port=args.port,
             cache_ttl=args.cache_ttl,
             fetch_charts=not args.no_chart_fetch,
+            cold_fetch_timeout=args.cold_fetch_timeout,
+            refresh_timeout=args.refresh_timeout,
+            warm_cache=False if args.no_cache_warm else None,
+            warm_interval=args.warm_interval,
         )
         server.serve_forever()
         return 0

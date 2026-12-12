@@ -12,6 +12,8 @@ its own candle-cache database. The dashboard journal is never modified.
 """
 from __future__ import annotations
 
+import threading
+import time
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Iterable, Optional, Sequence
@@ -822,20 +824,48 @@ def _default_adapter():
     return build_adapter(Venue.DERIV)
 
 
-def load_market_candles(
+def _call_with_timeout(fn: Any, timeout: Optional[float]) -> Any:
+    """Run one blocking adapter call with an optional hard timeout."""
+    if timeout is None:
+        return fn()
+    limit = float(timeout)
+    if limit <= 0:
+        raise TimeoutError("candle fetch timed out")
+    result: dict[str, Any] = {}
+
+    def runner() -> None:
+        try:
+            result["value"] = fn()
+        except Exception as exc:  # noqa: BLE001 - re-raised in the caller
+            result["error"] = exc
+
+    thread = threading.Thread(target=runner, daemon=True)
+    thread.start()
+    thread.join(limit)
+    if thread.is_alive():
+        raise TimeoutError(f"candle fetch timed out after {limit:.1f}s")
+    if "error" in result:
+        raise result["error"]
+    return result.get("value")
+
+
+def _collect_market_candles(
     cache_path: str | Path,
     *,
-    symbols: Sequence[str] = DEFAULT_CHART_SYMBOLS,
-    timeframes: Sequence[Timeframe] = CHART_TIMEFRAMES,
+    symbols: Sequence[str],
+    timeframes: Sequence[Timeframe],
     adapter: Any = None,
-    fetch: bool = True,
+    fetch: bool = False,
     now: Optional[datetime] = None,
+    timeout: Optional[float] = None,
+    build_adapter: bool = True,
 ) -> tuple[dict[tuple[str, Timeframe], tuple[Candle, ...]], dict[str, Any]]:
-    """Reuse cached closed candles and refresh stale series from Deriv.
+    """Read cached candles and optionally refresh stale series from Deriv.
 
-    The cache is a separate SQLite database using the production
-    ``MarketDataStore`` schema. If the network is unavailable the cached
-    candles are returned unchanged so the dashboard still renders offline.
+    Cached rows are always returned, even when they are stale. When ``fetch``
+    is true each stale or missing series is retried, bounded by the optional
+    total ``timeout``. Any adapter failure is recorded and never fatal so the
+    dashboard keeps rendering from the local cache.
     """
     current = now or now_utc()
     path = Path(cache_path).expanduser()
@@ -849,6 +879,7 @@ def load_market_candles(
         "errors": [],
     }
     adapter_blocked = False
+    deadline = None if timeout is None else time.monotonic() + float(timeout)
     try:
         for symbol in symbols:
             for timeframe in timeframes:
@@ -863,7 +894,7 @@ def load_market_candles(
                 if stale:
                     info["stale"].append(f"{symbol} {timeframe.value}")
                 if fetch and stale:
-                    if adapter is None and not adapter_blocked:
+                    if adapter is None and build_adapter and not adapter_blocked:
                         try:
                             adapter = _default_adapter()
                         except Exception as exc:  # noqa: BLE001 - reported, never fatal
@@ -873,15 +904,25 @@ def load_market_candles(
                             )
                     if adapter is not None:
                         try:
-                            fresh = adapter.get_candles(
-                                symbol,
-                                timeframe,
-                                count=count,
-                                include_forming=False,
+                            remaining = None
+                            if deadline is not None:
+                                remaining = deadline - time.monotonic()
+                                if remaining <= 0:
+                                    raise TimeoutError(
+                                        "candle fetch timed out"
+                                    )
+                            fresh = _call_with_timeout(
+                                lambda: adapter.get_candles(
+                                    symbol,
+                                    timeframe,
+                                    count=count,
+                                    include_forming=False,
+                                ),
+                                remaining,
                             )
                             fresh = [
                                 candle
-                                for candle in fresh
+                                for candle in (fresh or ())
                                 if candle.is_closed
                                 and candle.timeframe is timeframe
                             ]
@@ -894,6 +935,11 @@ def load_market_candles(
                                     closed_only=True,
                                 )[-count:]
                                 info["fetched"] += 1
+                                label = f"{symbol} {timeframe.value}"
+                                if label in info["stale"] and not _cache_is_stale(
+                                    cached, timeframe, current
+                                ):
+                                    info["stale"].remove(label)
                             else:
                                 info["errors"].append(
                                     f"{symbol} {timeframe.value}: no closed candles"
@@ -908,6 +954,73 @@ def load_market_candles(
     finally:
         store.close()
     return market, info
+
+
+def read_market_candles(
+    cache_path: str | Path,
+    *,
+    symbols: Sequence[str] = DEFAULT_CHART_SYMBOLS,
+    timeframes: Sequence[Timeframe] = CHART_TIMEFRAMES,
+    now: Optional[datetime] = None,
+) -> tuple[dict[tuple[str, Timeframe], tuple[Candle, ...]], dict[str, Any]]:
+    """Return cached candles immediately, with no network access."""
+    return _collect_market_candles(
+        cache_path,
+        symbols=symbols,
+        timeframes=timeframes,
+        now=now,
+        fetch=False,
+    )
+
+
+def fetch_market_candles(
+    cache_path: str | Path,
+    *,
+    symbols: Sequence[str] = DEFAULT_CHART_SYMBOLS,
+    timeframes: Sequence[Timeframe] = CHART_TIMEFRAMES,
+    adapter: Any = None,
+    now: Optional[datetime] = None,
+    timeout: Optional[float] = None,
+    build_adapter: bool = True,
+) -> tuple[dict[tuple[str, Timeframe], tuple[Candle, ...]], dict[str, Any]]:
+    """Refresh stale or missing candles and persist them in the cache."""
+    return _collect_market_candles(
+        cache_path,
+        symbols=symbols,
+        timeframes=timeframes,
+        adapter=adapter,
+        fetch=True,
+        now=now,
+        timeout=timeout,
+        build_adapter=build_adapter,
+    )
+
+
+def load_market_candles(
+    cache_path: str | Path,
+    *,
+    symbols: Sequence[str] = DEFAULT_CHART_SYMBOLS,
+    timeframes: Sequence[Timeframe] = CHART_TIMEFRAMES,
+    adapter: Any = None,
+    fetch: bool = True,
+    now: Optional[datetime] = None,
+    timeout: Optional[float] = None,
+) -> tuple[dict[tuple[str, Timeframe], tuple[Candle, ...]], dict[str, Any]]:
+    """Reuse cached closed candles and refresh stale series from Deriv.
+
+    The cache is a separate SQLite database using the production
+    ``MarketDataStore`` schema. If the network is unavailable the cached
+    candles are returned unchanged so the dashboard still renders offline.
+    """
+    return _collect_market_candles(
+        cache_path,
+        symbols=symbols,
+        timeframes=timeframes,
+        adapter=adapter,
+        fetch=fetch,
+        now=now,
+        timeout=timeout,
+    )
 
 
 def default_cache_path(db_path: str | Path) -> Path:
