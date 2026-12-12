@@ -243,6 +243,14 @@ class DashboardServer:
             "live": _live_status(info, now),
         }
 
+    def tcr_backtest(self) -> dict[str, Any]:
+        info = self._snapshot()
+        data = info["value"]
+        now = self._moment().isoformat(timespec="seconds")
+        payload = dict(data.get("tcr") or {"available": False})
+        payload["live"] = _live_status(info, now)
+        return payload
+
     def _calendar_from_events(self, events: Sequence[Any]) -> dict[str, Any]:
         moment = self._moment()
         payload = []
@@ -591,6 +599,8 @@ class DashboardServer:
             return 200, JSON_TYPE, self._json(self.trades())
         if path == "/api/setups":
             return 200, JSON_TYPE, self._json(self.setups())
+        if path == "/api/tcr_backtest":
+            return 200, JSON_TYPE, self._json(self.tcr_backtest())
         if path == "/api/calendar":
             return 200, JSON_TYPE, self._json(self.calendar())
         if path == "/api/heatmap":

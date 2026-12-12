@@ -191,6 +191,133 @@ def select_report(
     return max(candidates, key=key)[1]
 
 
+def is_tcr_report(path: Path, payload: Optional[dict[str, Any]] = None) -> bool:
+    """True for a TCR backtest report (never treated as a forward report)."""
+    if path.name.startswith("tcr_backtest_"):
+        return True
+    return bool(payload) and payload.get("report_type") == "tcr_backtest"
+
+
+def load_tcr_reports(
+    reports_dir: Optional[str | Path],
+) -> list[tuple[Path, dict[str, Any]]]:
+    """Load ``tcr_backtest_*.json`` files, newest filename last."""
+    if reports_dir is None:
+        return []
+    directory = Path(reports_dir).expanduser()
+    if not directory.exists() or not directory.is_dir():
+        return []
+    reports: list[tuple[Path, dict[str, Any]]] = []
+    for path in sorted(directory.glob("tcr_backtest_*.json")):
+        try:
+            payload = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError, json.JSONDecodeError):
+            continue
+        if isinstance(payload, dict):
+            reports.append((path, payload))
+    return reports
+
+
+def load_newest_tcr_report(
+    reports_dir: Optional[str | Path],
+) -> Optional[dict[str, Any]]:
+    reports = load_tcr_reports(reports_dir)
+    if not reports:
+        return None
+    path, payload = reports[-1]
+    result = dict(payload)
+    result.setdefault("report_file", path.name)
+    return result
+
+
+def build_tcr_panel(report: Optional[dict[str, Any]]) -> dict[str, Any]:
+    """Normalise a TCR backtest report for the read only dashboard."""
+    if not report:
+        return {
+            "available": False,
+            "message": "No TCR backtest report found.",
+        }
+    metrics = report.get("metrics") if isinstance(report.get("metrics"), dict) else {}
+    initial = _num(report.get("initial_balance")) or 0.0
+    raw_trades = report.get("trades") if isinstance(report.get("trades"), list) else []
+    trades = []
+    for trade in raw_trades:
+        if not isinstance(trade, dict):
+            continue
+        trades.append(
+            {
+                "entry_time": _text(trade.get("entry_time")),
+                "exit_time": _text(trade.get("exit_time")),
+                "symbol": _text(trade.get("symbol")),
+                "side": _text(trade.get("side")),
+                "entry_price": _text(trade.get("entry_price")),
+                "exit_price": _text(trade.get("exit_price")),
+                "exit_reason": _text(trade.get("exit_reason")),
+                "net_pnl": _num(trade.get("net_pnl")),
+                "r_multiple": _num(trade.get("r_multiple")),
+            }
+        )
+    trades.sort(key=lambda row: (row["exit_time"] or "", row["entry_time"]))
+    balance = initial
+    equity = [
+        {
+            "time": _text(report.get("period_start")),
+            "equity": balance,
+        }
+    ]
+    for trade in trades:
+        balance += trade["net_pnl"] or 0.0
+        equity.append(
+            {
+                "time": trade["exit_time"] or trade["entry_time"],
+                "equity": balance,
+            }
+        )
+    by_symbol = []
+    for symbol, row in sorted((report.get("by_symbol") or {}).items()):
+        if not isinstance(row, dict):
+            continue
+        by_symbol.append(
+            {
+                "symbol": _text(symbol),
+                "trades": _int(row.get("total_trades")),
+                "wins": _int(row.get("wins")),
+                "losses": _int(row.get("losses")),
+                "win_rate": _num(row.get("win_rate")),
+                "profit_factor": _num(row.get("profit_factor")),
+                "avg_r": _num(row.get("avg_r")),
+                "net_pnl": _num(row.get("net_pnl")),
+                "max_drawdown": _num(row.get("max_drawdown")),
+            }
+        )
+    return {
+        "available": True,
+        "report_file": _text(report.get("report_file")),
+        "generated_at": _text(report.get("generated_at")),
+        "period_start": _text(report.get("period_start")),
+        "period_end": _text(report.get("period_end")),
+        "days": _int(report.get("days")),
+        "symbols": [_text(value) for value in report.get("symbols") or []],
+        "config_hash": _text(report.get("config_hash")),
+        "kpis": {
+            "trades": _int(metrics.get("total_trades")),
+            "wins": _int(metrics.get("wins")),
+            "losses": _int(metrics.get("losses")),
+            "win_rate": _num(metrics.get("win_rate")),
+            "profit_factor": _num(metrics.get("profit_factor")),
+            "avg_r": _num(metrics.get("avg_r")),
+            "net_pnl": _num(metrics.get("net_pnl")),
+            "max_drawdown": _num(metrics.get("max_drawdown")),
+            "max_drawdown_pct": _num(metrics.get("max_drawdown_pct")),
+            "initial_balance": initial,
+        },
+        "by_symbol": by_symbol,
+        "equity": equity,
+        "trades": trades,
+        "rejected": _int(report.get("rejected")),
+    }
+
+
 def _closed_trades(trades: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
     closed = []
     for trade in trades:
@@ -553,7 +680,14 @@ def load_dashboard_data(
         if session is not None
         else (session_id or None)
     )
-    report = select_report(load_reports(reports_dir), chosen_session_id)
+    report = select_report(
+        (
+            item
+            for item in load_reports(reports_dir)
+            if not is_tcr_report(item[0], item[1])
+        ),
+        chosen_session_id,
+    )
     trades = journal["trades"]
     equity = journal["equity"]
     closed = _closed_trades(trades)
@@ -630,5 +764,6 @@ def load_dashboard_data(
         "missed": missed,
         "quality": _quality(report),
         "context": context,
+        "tcr": build_tcr_panel(load_newest_tcr_report(reports_dir)),
     }
     return _clean_payload(payload)

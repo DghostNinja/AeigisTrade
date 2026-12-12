@@ -18,7 +18,7 @@ from __future__ import annotations
 from collections import defaultdict
 from datetime import datetime
 from decimal import Decimal
-from typing import Optional
+from typing import Callable, Optional
 
 from aeigis.backtest.account import (
     Account as _Account,
@@ -49,10 +49,36 @@ ENGINE_VERSION = "aeigis-backtest-1.0"
 
 
 def run_backtest(
-    dataset: MarketDataset, config: Optional[BacktestConfig] = None
+    dataset: MarketDataset,
+    config: Optional[BacktestConfig] = None,
+    *,
+    step: int = 1,
+    warmup_bars: Optional[int] = None,
+    progress: Optional[Callable[[int, int, datetime], None]] = None,
+    progress_every: int = 50,
 ) -> BacktestResult:
+    """Replay a dataset chronologically.
+
+    ``step`` evaluates *new setups* every ``step`` M5 closes while still
+    resolving stop/target exits on every close. ``warmup_bars`` trims each
+    timeframe to a bounded history (M5 equivalent) before the run so
+    ``analyze`` never scans the entire supplied history. Both knobs are
+    deterministic. ``progress`` is called roughly every ``progress_every``
+    decision moments for long runs.
+    """
+    if step < 1:
+        raise ValueError("step must be >= 1")
+    if warmup_bars is not None and warmup_bars < 1:
+        raise ValueError("warmup_bars must be >= 1")
+    if progress_every < 1:
+        raise ValueError("progress_every must be >= 1")
     cfg = config or BacktestConfig()
     symbols: tuple[SymbolData, ...] = dataset.symbols
+    if warmup_bars is not None:
+        symbols = tuple(
+            _trim_symbol(item, warmup_bars) for item in symbols
+        )
+        dataset = MarketDataset(symbols=symbols, dataset_ref=dataset.dataset_ref)
     by_symbol = {item.symbol: item for item in symbols}
     execs = {
         item.symbol: ExecutionModel(
@@ -74,12 +100,15 @@ def run_backtest(
     account = _Account(cfg.initial_balance)
     open_trades: dict[str, list[OpenTrade]] = {item.symbol: [] for item in symbols}
     last_price: dict[str, Decimal] = {}
-    seen: set[tuple[str, str]] = set()
+    entered_setups: set[tuple[str, str]] = set()
     rejected: list[RejectedProposal] = []
     curve: list[EquityPoint] = []
+    moments = sorted(events)
+    total_moments = len(moments)
 
-    for moment in sorted(events):
+    for position, moment in enumerate(moments):
         current_symbols = sorted(events[moment])
+
 
         # Phase 1: resolve exits using the candle that just closed.
         for symbol in current_symbols:
@@ -104,7 +133,10 @@ def run_backtest(
                 )
             open_trades[symbol] = remaining
 
-        # Phase 2: evaluate new setups at the same close.
+        # Phase 2: evaluate new setups at the same close. The stride skips
+        # analysis-only work; open trades are still marked and exited above.
+        if step > 1 and position % step:
+            current_symbols = []
         for symbol in current_symbols:
             item = by_symbol[symbol]
             model = execs[symbol]
@@ -146,12 +178,24 @@ def run_backtest(
                 cfg,
                 venue=item.venue,
             )
+            setup = bundle.setup
+            confirmation = bundle.confirmation
+            if (
+                setup is not None
+                and setup.valid
+                and confirmation is not None
+                and confirmation.entry_confirmed
+            ):
+                key = (symbol, setup.setup_id)
+                if key in entered_setups:
+                    continue
+                # Reserve the setup on its first confirmed bar. A later
+                # proposal for the same setup_id can never open a second trade,
+                # even if the confirmation stays true for many M5 closes.
+                entered_setups.add(key)
             if proposal is None:
                 continue
-            key = (symbol, proposal.setup_id)
-            if key in seen:
-                continue
-            seen.add(key)
+            entered_setups.add((symbol, proposal.setup_id))
 
             equity_before = _mark_to_market(
                 account.balance, open_trades, last_price, execs, moment=moment
@@ -232,6 +276,11 @@ def run_backtest(
                 drawdown_pct=drawdown,
             )
         )
+        if progress is not None and (
+            (position + 1) % progress_every == 0
+            or position + 1 == total_moments
+        ):
+            progress(position + 1, total_moments, moment)
 
     # Conservative end-of-data liquidation so every initiated trade is realised.
     end = dataset.data_end
@@ -292,6 +341,22 @@ def run_backtest(
             "risk_config_hash": cfg.risk_config_hash,
             "symbols": tuple(item.symbol for item in symbols),
         },
+    )
+
+
+def _trim_symbol(item: SymbolData, warmup_bars: int) -> SymbolData:
+    """Bound a symbol's history to a stable M5-equivalent prefix length."""
+    h4_count = max(1, warmup_bars // 48)
+    m15_count = max(1, warmup_bars // 3)
+    return SymbolData(
+        symbol=item.symbol,
+        venue=item.venue,
+        spec=item.spec,
+        h4=item.h4[-h4_count:],
+        m15=item.m15[-m15_count:],
+        m5=item.m5[-warmup_bars:],
+        spread=item.spread,
+        commission_per_lot=item.commission_per_lot,
     )
 
 

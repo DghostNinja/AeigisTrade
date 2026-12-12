@@ -66,6 +66,27 @@ def build_parser() -> argparse.ArgumentParser:
         help="Strategy preset (default tcr).",
     )
     parser.add_argument(
+        "--step",
+        type=int,
+        default=1,
+        help=(
+            "Evaluate new setups every N M5 closes (default 1). Exits still "
+            "resolve on every close."
+        ),
+    )
+    parser.add_argument(
+        "--warmup-days",
+        type=int,
+        default=5,
+        help="Extra history kept before the report window (default 5 days).",
+    )
+    parser.add_argument(
+        "--progress-every",
+        type=int,
+        default=50,
+        help="Print a progress line every N decision moments (default 50).",
+    )
+    parser.add_argument(
         "--json",
         action="store_true",
         help="Emit the full JSON summary instead of the text table.",
@@ -99,16 +120,39 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     if args.days <= 0:
         print("--days must be > 0", file=sys.stderr)
         return 2
+    if args.step <= 0:
+        print("--step must be > 0", file=sys.stderr)
+        return 2
+    if args.warmup_days < 0:
+        print("--warmup-days must be >= 0", file=sys.stderr)
+        return 2
+    if args.progress_every <= 0:
+        print("--progress-every must be > 0", file=sys.stderr)
+        return 2
     balance = Decimal(str(args.balance))
     if balance <= 0:
         print("--balance must be > 0", file=sys.stderr)
         return 2
+
+    def _progress(done: int, total: int, moment: datetime) -> None:
+        pct = (done / total * 100) if total else 100.0
+        print(
+            f"progress {done}/{total} ({pct:.1f}%) at "
+            f"{moment.isoformat(timespec='minutes')}",
+            file=sys.stderr,
+            flush=True,
+        )
+
     try:
         _dataset, result, summary = run_live_tcr_backtest(
             days=args.days,
             symbols=_symbols(args),
             balance=balance,
             preset=args.preset,
+            step=args.step,
+            warmup_days=args.warmup_days,
+            progress=_progress,
+            progress_every=args.progress_every,
         )
     except AdapterNotConfigured as exc:
         print(

@@ -471,6 +471,8 @@ th.numeric { text-align: right; }
 }
 .badge.flat { color: var(--muted); }
 .stack { display: grid; gap: 12px; }
+.tcr-stack { display: grid; gap: clamp(14px, 2vw, 20px); margin-top: clamp(14px, 2vw, 20px); }
+.tcr-stack .chart { height: clamp(190px, 24vw, 250px); min-height: 190px; }
 .item { padding: clamp(14px, 2vw, 18px); background: var(--surface); border: 1px solid var(--border); border-radius: 16px; box-shadow: var(--shadow); }
 .item-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .item-title { font-weight: 650; }
@@ -823,6 +825,7 @@ th.numeric { text-align: right; }
     <a class="nav-link" href="#charts"><svg class="icon" aria-hidden="true"><use href="#i-candles"></use></svg>Charts</a>
     <a class="nav-link" href="#major-events"><svg class="icon" aria-hidden="true"><use href="#i-calendar"></use></svg>Major events</a>
     <a class="nav-link" href="#performance"><svg class="icon" aria-hidden="true"><use href="#i-activity"></use></svg>Performance</a>
+    <a class="nav-link" href="#tcr-backtest"><svg class="icon" aria-hidden="true"><use href="#i-target"></use></svg>TCR backtest</a>
     <a class="nav-link" href="#calendar"><svg class="icon" aria-hidden="true"><use href="#i-list"></use></svg>Calendar</a>
     <a class="nav-link" href="#heatmap"><svg class="icon" aria-hidden="true"><use href="#i-coins"></use></svg>Heatmap</a>
     <a class="nav-link" href="#equity"><svg class="icon" aria-hidden="true"><use href="#i-trend"></use></svg>Equity</a>
@@ -888,6 +891,23 @@ th.numeric { text-align: right; }
       <button class="collapse-toggle" type="button" aria-expanded="true" aria-label="Collapse Performance"><svg class="icon" aria-hidden="true"><use href="#i-chevron"></use></svg></button>
     </div>
     <div class="kpi-grid" id="kpiGrid"></div>
+  </section>
+
+  <section class="panel" id="tcr-backtest" data-collapsible aria-labelledby="tcrBacktestTitle">
+    <div class="section-head">
+      <svg class="icon" aria-hidden="true"><use href="#i-target"></use></svg>
+      <h2 id="tcrBacktestTitle">TCR backtest</h2>
+      <span class="hint" id="tcrBacktestHint"></span>
+      <button class="collapse-toggle" type="button" aria-expanded="true" aria-label="Collapse TCR backtest"><svg class="icon" aria-hidden="true"><use href="#i-chevron"></use></svg></button>
+    </div>
+    <div class="kpi-grid" id="tcrKpis"></div>
+    <div class="tcr-stack">
+      <div id="tcrSymbols"></div>
+      <article class="card chart-card">
+        <div class="chart small" id="tcrEquityChart" role="img" aria-label="TCR equity curve from trade sequence"></div>
+      </article>
+      <div id="tcrTrades"></div>
+    </div>
   </section>
 
   <section class="panel" id="calendar" data-collapsible aria-labelledby="calendarTitle">
@@ -1475,7 +1495,138 @@ th.numeric { text-align: right; }
     }).join("");
   }
 
-  function renderTrades() {
+  function renderTcr() {
+    var tcr = DATA.tcr || { available: false };
+    var hint = byId("tcrBacktestHint");
+    if (!tcr.available) {
+      hint.textContent = "no report";
+      byId("tcrKpis").innerHTML = emptyState("No TCR backtest report found. Run python -m aeigis.backtest --tcr --report-dir reports to generate one.");
+      byId("tcrSymbols").innerHTML = "";
+      byId("tcrTrades").innerHTML = "";
+      byId("tcrEquityChart").innerHTML = chartEmptyHtml("No TCR report", "Reports are written to the reports directory by the backtest runner.");
+      return;
+    }
+    var k = tcr.kpis || {};
+    var period = tcr.days ? plural(tcr.days, "day") + " " + shortTime(tcr.period_start) + " to " + shortTime(tcr.period_end) : "recent window";
+    hint.textContent = period + (tcr.report_file ? " / " + tcr.report_file : "");
+    var items = [
+      { icon: "i-list", label: "Trades", value: String(k.trades == null ? 0 : k.trades), cls: "neutral", sub: plural(k.wins || 0, "win") + ", " + plural(k.losses || 0, "loss", "losses") },
+      { icon: "i-target", label: "Win rate", value: percentFromRatio(k.win_rate), cls: "neutral", sub: "closed trades" },
+      { icon: "i-scale", label: "Profit factor", value: k.profit_factor == null ? "n/a" : number(k.profit_factor), cls: tone(k.profit_factor), sub: "gross profit / gross loss" },
+      { icon: "i-r", label: "Average R", value: rValue(k.avg_r), cls: tone(k.avg_r), sub: "closed trades" },
+      { icon: "i-wallet", label: "Net P&L", value: signedMoney(k.net_pnl), cls: tone(k.net_pnl), sub: "starting " + money(k.initial_balance) },
+      { icon: "i-down", label: "Max drawdown", value: money(k.max_drawdown), cls: "negative", sub: percentValue(k.max_drawdown_pct) + " of peak" }
+    ];
+    byId("tcrKpis").innerHTML = items.map(function (item) {
+      return '<article class="card kpi">' +
+        '<div class="kpi-top"><svg class="icon" aria-hidden="true"><use href="#' + item.icon + '"></use></svg><span>' + esc(item.label) + "</span></div>" +
+        '<div class="kpi-value ' + item.cls + '">' + esc(item.value) + "</div>" +
+        '<div class="kpi-sub">' + esc(item.sub) + "</div>" +
+        "</article>";
+    }).join("");
+
+    var symbols = tcr.by_symbol || [];
+    if (!symbols.length) {
+      byId("tcrSymbols").innerHTML = emptyState("No symbol breakdown in this TCR report.");
+    } else {
+      var symbolRows = symbols.map(function (row) {
+        return "<tr>" +
+          '<td data-label="Symbol"><span class="sym">' + esc(displaySymbol(row.symbol)) + "</span></td>" +
+          '<td class="numeric" data-label="Trades">' + esc(row.trades) + "</td>" +
+          '<td class="numeric" data-label="Wins">' + esc(row.wins) + "</td>" +
+          '<td class="numeric" data-label="Losses">' + esc(row.losses) + "</td>" +
+          '<td class="numeric" data-label="Win rate">' + esc(percentFromRatio(row.win_rate)) + "</td>" +
+          '<td class="numeric" data-label="Profit factor">' + esc(row.profit_factor == null ? "n/a" : number(row.profit_factor)) + "</td>" +
+          '<td class="numeric" data-label="Average R">' + esc(rValue(row.avg_r)) + "</td>" +
+          '<td class="numeric ' + tone(row.net_pnl) + '" data-label="Net P&amp;L">' + esc(signedMoney(row.net_pnl)) + "</td>" +
+          '<td class="numeric" data-label="Max drawdown">' + esc(money(row.max_drawdown)) + "</td>" +
+          "</tr>";
+      }).join("");
+      byId("tcrSymbols").innerHTML =
+        '<div class="card table-wrap"><table><caption>TCR by symbol</caption>' +
+        '<thead><tr><th>Symbol</th><th class="numeric">Trades</th><th class="numeric">Wins</th><th class="numeric">Losses</th><th class="numeric">Win rate</th><th class="numeric">Profit factor</th><th class="numeric">Average R</th><th class="numeric">Net P&amp;L</th><th class="numeric">Max drawdown</th></tr></thead>' +
+        "<tbody>" + symbolRows + "</tbody></table></div>";
+    }
+
+    renderTcrEquity(tcr.equity || []);
+
+    var trades = tcr.trades || [];
+    if (!trades.length) {
+      byId("tcrTrades").innerHTML = emptyState("No trades in this TCR report window.");
+      return;
+    }
+    var tradeRows = trades.map(function (trade) {
+      return "<tr>" +
+        '<td data-label="Entry time"><span title="' + esc(fullTime(trade.entry_time)) + '">' + esc(shortTime(trade.entry_time)) + "</span></td>" +
+        '<td data-label="Symbol"><span class="sym">' + esc(displaySymbol(trade.symbol)) + "</span></td>" +
+        '<td data-label="Side"><span class="badge ' + sideClass(trade.side) + '">' + esc(trade.side) + "</span></td>" +
+        '<td class="numeric mono" data-label="Entry">' + esc(trade.entry_price) + "</td>" +
+        '<td class="numeric mono" data-label="Exit">' + esc(trade.exit_price) + "</td>" +
+        '<td data-label="Exit reason">' + esc(trade.exit_reason) + "</td>" +
+        '<td class="numeric" data-label="R">' + esc(rValue(trade.r_multiple)) + "</td>" +
+        '<td class="numeric ' + tone(trade.net_pnl) + '" data-label="Net P&amp;L">' + esc(signedMoney(trade.net_pnl)) + "</td>" +
+        "</tr>";
+    }).join("");
+    byId("tcrTrades").innerHTML =
+      '<div class="card table-wrap"><table><caption>TCR trades</caption>' +
+      '<thead><tr><th>Entry time</th><th>Symbol</th><th>Side</th><th class="numeric">Entry</th><th class="numeric">Exit</th><th>Exit reason</th><th class="numeric">R</th><th class="numeric">Net P&amp;L</th></tr></thead>' +
+      "<tbody>" + tradeRows + "</tbody></table></div>";
+  }
+
+  function renderTcrEquity(points) {
+    var holder = byId("tcrEquityChart");
+    if (!points || points.length < 2) {
+      holder.innerHTML = chartEmptyHtml("No equity points", "The TCR report has no closed trades in this window.");
+      return;
+    }
+    var width = Math.max(280, Math.round(holder.clientWidth || 720));
+    var height = Math.max(190, Math.round(holder.clientHeight || 240));
+    var pad = { left: 58, right: 16, top: 16, bottom: 28 };
+    var values = [];
+    for (var i = 0; i < points.length; i += 1) {
+      if (points[i].equity != null) values.push(points[i].equity);
+    }
+    if (!values.length) {
+      holder.innerHTML = chartEmptyHtml("No equity points", "The TCR report has no closed trades in this window.");
+      return;
+    }
+    var min = values[0];
+    var max = values[0];
+    for (var j = 1; j < values.length; j += 1) {
+      if (values[j] < min) min = values[j];
+      if (values[j] > max) max = values[j];
+    }
+    var span = max - min || 1;
+    var x = function (index) {
+      return pad.left + (points.length <= 1 ? 0 : index / (points.length - 1) * (width - pad.left - pad.right));
+    };
+    var y = function (value) {
+      return pad.top + (1 - (value - min) / span) * (height - pad.top - pad.bottom);
+    };
+    var line = points.map(function (point, index) { return x(index).toFixed(1) + "," + y(point.equity).toFixed(1); }).join(" ");
+    var area = "M " + x(0).toFixed(1) + " " + (height - pad.bottom) + " L " + line.replace(/ /g, " L ") + " L " + x(points.length - 1).toFixed(1) + " " + (height - pad.bottom) + " Z";
+    var accent = css("--accent");
+    var border = css("--border");
+    var muted = css("--muted");
+    var text = css("--text");
+    var parts = [];
+    parts.push('<svg viewBox="0 0 ' + width + " " + height + '" role="img" aria-label="TCR equity curve" preserveAspectRatio="xMidYMid meet">');
+    parts.push('<defs><linearGradient id="tcrEquityFill" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="' + accent + '" stop-opacity="0.26"/><stop offset="1" stop-color="' + accent + '" stop-opacity="0"/></linearGradient></defs>');
+    for (var grid = 0; grid < 4; grid += 1) {
+      var gy = pad.top + grid / 3 * (height - pad.top - pad.bottom);
+      var gv = max - grid / 3 * span;
+      parts.push('<line x1="' + pad.left + '" y1="' + gy.toFixed(1) + '" x2="' + (width - pad.right) + '" y2="' + gy.toFixed(1) + '" stroke="' + border + '" stroke-width="1"/>');
+      parts.push('<text x="' + (pad.left - 8) + '" y="' + (gy + 4).toFixed(1) + '" text-anchor="end" fill="' + muted + '" font-size="10" font-family="Inter, system-ui, sans-serif">' + esc(numberFormatter.format(gv)) + "</text>");
+    }
+    parts.push('<path d="' + area + '" fill="url(#tcrEquityFill)"/>');
+    parts.push('<polyline points="' + line + '" fill="none" stroke="' + accent + '" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>');
+    parts.push('<text x="' + pad.left + '" y="' + (height - 8) + '" fill="' + text + '" font-size="10" font-family="Inter, system-ui, sans-serif">' + esc(shortTime(points[0].time)) + "</text>");
+    parts.push('<text x="' + (width - pad.right) + '" y="' + (height - 8) + '" text-anchor="end" fill="' + text + '" font-size="10" font-family="Inter, system-ui, sans-serif">' + esc(shortTime(points[points.length - 1].time)) + "</text>");
+    parts.push("</svg>");
+    holder.innerHTML = parts.join("");
+  }
+
+
     var rows = DATA.trades;
     byId("tradesHint").textContent = plural(rows.length, "trade");
     if (!rows.length) {
@@ -2424,6 +2575,9 @@ th.numeric { text-align: right; }
         if (payload.missed) DATA.missed = payload.missed;
         if (payload.breakdowns && payload.breakdowns.setup) DATA.breakdowns.setup = payload.breakdowns.setup;
       }),
+      fetchJson("/api/tcr_backtest").then(function (payload) {
+        if (payload) DATA.tcr = payload;
+      }),
       fetchJson("/api/calendar").then(mergeCalendar),
       fetchJson("/api/heatmap").then(mergeHeatmap)
     ];
@@ -2434,6 +2588,7 @@ th.numeric { text-align: right; }
       renderHeader();
       renderMajorEvents();
       renderKpis();
+      renderTcr();
       renderCalendar();
       renderHeatmap();
       renderTrades();
@@ -2485,7 +2640,7 @@ th.numeric { text-align: right; }
         state[id] = next;
         writeStored("aeigis-panels", state);
         if (!next) {
-          setTimeout(function () { renderAllCharts(); renderCharts(); }, 0);
+          setTimeout(function () { renderAllCharts(); renderCharts(); renderTcr(); }, 0);
         }
       });
     });
@@ -2528,6 +2683,7 @@ th.numeric { text-align: right; }
     renderHeader();
     renderMajorEvents();
     renderKpis();
+    renderTcr();
     renderCalendar();
     renderHeatmap();
     renderTrades();
@@ -2553,6 +2709,7 @@ th.numeric { text-align: right; }
       syncThemeButton();
       renderAllCharts();
       renderCharts();
+      renderTcr();
     });
   }
 

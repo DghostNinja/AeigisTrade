@@ -9,9 +9,9 @@ per-symbol statistics.
 from __future__ import annotations
 
 from dataclasses import replace
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
-from typing import Any, Optional, Sequence
+from typing import Any, Callable, Optional, Sequence
 
 from aeigis.backtest.config import BacktestConfig
 from aeigis.backtest.engine import run_backtest
@@ -35,6 +35,9 @@ TCR_SYMBOLS: tuple[str, ...] = (
 )
 
 DEFAULT_DAYS = 21
+DEFAULT_STEP = 1
+DEFAULT_WARMUP_DAYS = 5
+DEFAULT_PROGRESS_EVERY = 50
 DEFAULT_PAGE_SIZE = 1400
 
 
@@ -43,16 +46,19 @@ def fetch_tcr_dataset(
     *,
     symbols: Sequence[str] = TCR_SYMBOLS,
     days: int = DEFAULT_DAYS,
+    warmup_days: int = DEFAULT_WARMUP_DAYS,
 ) -> MarketDataset:
     """Fetch enough closed candles for ``days`` plus strategy warmup."""
     days = max(int(days), 1)
+    warmup_days = max(int(warmup_days), 0)
+    total_days = days + warmup_days
     configs = tuple(
         LiveDataConfig(
             symbol=symbol,
             venue=adapter.venue,
-            h4_count=max(240, days * 6 + 120),
-            m15_count=days * 96 + 400,
-            m5_count=days * 288 + 600,
+            h4_count=max(240, total_days * 6 + 120),
+            m15_count=total_days * 96 + 400,
+            m5_count=total_days * 288 + 600,
             page_size=DEFAULT_PAGE_SIZE,
             paper_min_volume=None,
         )
@@ -87,10 +93,17 @@ def build_tcr_summary(
     stats = compute_metrics(trades, initial_balance=result.initial_balance)
     breakdowns = compute_breakdowns(trades)
     return {
+        "report_type": "tcr_backtest",
+        "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "symbols": list(result.metadata.get("symbols", ())),
         "days": int(days),
         "period_start": cutoff.isoformat(),
         "period_end": result.data_end.isoformat(),
+        "initial_balance": str(result.initial_balance),
+        "final_balance": str(result.final_balance),
+        "config_hash": result.config_hash,
+        "engine_version": result.metadata.get("engine_version"),
+        "dataset_ref": result.dataset_ref,
         "metrics": stats_to_dict(stats),
         "by_symbol": {
             name: stats_to_dict(group)
@@ -172,9 +185,24 @@ def run_tcr_backtest(
     config: Optional[BacktestConfig] = None,
     *,
     days: int = DEFAULT_DAYS,
+    step: int = DEFAULT_STEP,
+    warmup_days: int = DEFAULT_WARMUP_DAYS,
+    progress: Optional[Callable[[int, int, datetime], None]] = None,
+    progress_every: int = DEFAULT_PROGRESS_EVERY,
 ) -> tuple[BacktestResult, dict[str, Any]]:
     cfg = config or BacktestConfig.tcr()
-    result = run_backtest(dataset, cfg)
+    days = max(int(days), 1)
+    warmup_days = max(int(warmup_days), 0)
+    if warmup_days:
+        start = dataset.data_end - timedelta(days=days + warmup_days)
+        dataset = dataset.slice(start, dataset.data_end)
+    result = run_backtest(
+        dataset,
+        cfg,
+        step=step,
+        progress=progress,
+        progress_every=progress_every,
+    )
     summary = build_tcr_summary(result, days=days)
     return result, summary
 
@@ -185,12 +213,18 @@ def run_live_tcr_backtest(
     symbols: Sequence[str] = TCR_SYMBOLS,
     balance: Decimal = Decimal("10000"),
     preset: str = "tcr",
+    step: int = DEFAULT_STEP,
+    warmup_days: int = DEFAULT_WARMUP_DAYS,
+    progress: Optional[Callable[[int, int, datetime], None]] = None,
+    progress_every: int = DEFAULT_PROGRESS_EVERY,
 ) -> tuple[MarketDataset, BacktestResult, dict[str, Any]]:
     """Fetch live Deriv candles and run the TCR backtest (no orders)."""
     from aeigis.forward.live import build_adapter
 
     adapter = build_adapter(Venue.DERIV)
-    dataset = fetch_tcr_dataset(adapter, symbols=symbols, days=days)
+    dataset = fetch_tcr_dataset(
+        adapter, symbols=symbols, days=days, warmup_days=warmup_days
+    )
     if preset == "tcr":
         config = BacktestConfig.tcr(initial_balance=balance)
     elif preset == "legacy":
@@ -207,5 +241,13 @@ def run_live_tcr_backtest(
         )
     else:
         raise ValueError("preset must be tcr or legacy")
-    result, summary = run_tcr_backtest(dataset, config, days=days)
+    result, summary = run_tcr_backtest(
+        dataset,
+        config,
+        days=days,
+        step=step,
+        warmup_days=warmup_days,
+        progress=progress,
+        progress_every=progress_every,
+    )
     return dataset, result, summary
