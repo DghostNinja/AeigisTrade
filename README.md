@@ -49,6 +49,17 @@ pip install -r requirements.txt
 cp .env.example .env
 ```
 
+The default (`core`) install does not include `ccxt` or `orjson`. CCXT support is
+an optional extra that pulls both:
+
+```
+pip install -e '.[ccxt]'
+# or: pip install -r requirements.txt -r requirements-ccxt.txt
+```
+
+Without the extra, the core imports and runs normally; requesting a CCXT venue
+raises a clear install hint.
+
 Edit `.env` and fill in what you need. For crypto public data you need no keys. For OANDA you need a practice account token.
 
 ```

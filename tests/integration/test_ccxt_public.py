@@ -7,8 +7,9 @@ from __future__ import annotations
 
 from decimal import Decimal
 
-import ccxt
 import pytest
+
+ccxt = pytest.importorskip("ccxt")
 
 from aeigis.adapters.ccxt import CcxtAdapter
 from aeigis.adapters.errors import DataUnavailableError

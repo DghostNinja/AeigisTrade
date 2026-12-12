@@ -184,8 +184,29 @@ def test_default_adapter_factory_handles_venues_without_network() -> None:
         factory(Venue.OANDA)  # no credentials configured
     with pytest.raises(ToolPolicyError):
         factory(Venue.MT5)  # no MT5 adapter in this phase
+
+
+def test_default_adapter_factory_builds_ccxt_when_installed() -> None:
+    pytest.importorskip("ccxt")
+
+    from aeigis.config.settings import Settings
+    from aeigis.contracts.enums import Venue
+    from aeigis.mcp.tools import build_default_adapter_factory
+
+    factory = build_default_adapter_factory(Settings())
     adapter = factory(Venue.CCXT)
     assert adapter.venue is Venue.CCXT
+
+
+def test_default_adapter_factory_ccxt_missing_raises_install_hint(monkeypatch) -> None:
+    from aeigis.config.settings import Settings
+    from aeigis.contracts.enums import Venue
+    from aeigis.mcp.tools import build_default_adapter_factory
+
+    monkeypatch.setattr("aeigis.adapters.ccxt.adapter.ccxt", None)
+    factory = build_default_adapter_factory(Settings())
+    with pytest.raises(ToolPolicyError, match=r"pip install -e \.\[ccxt\]"):
+        factory(Venue.CCXT)
 
 
 def test_default_tools_reads_server_kill_switch(monkeypatch) -> None:

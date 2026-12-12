@@ -17,7 +17,6 @@ from datetime import datetime, timedelta
 from decimal import Decimal
 from typing import Callable, Optional, Sequence
 
-from aeigis.adapters.ccxt import CcxtAdapter
 from aeigis.adapters.deriv import DerivAdapter
 from aeigis.adapters.errors import DataUnavailableError, VenueRequestError
 from aeigis.adapters.oanda import OandaAdapter
@@ -79,6 +78,14 @@ def build_adapter(
     """Build a read-only market-data adapter or raise a clean skip error."""
     cfg = settings or load_settings()
     if venue is Venue.CCXT:
+        from aeigis.adapters.ccxt.adapter import (
+            CCXT_INSTALL_HINT,
+            CcxtAdapter,
+            ccxt_available,
+        )
+
+        if not ccxt_available():
+            raise AdapterNotConfigured(CCXT_INSTALL_HINT)
         return CcxtAdapter(
             cfg.ccxt_exchange,
             api_key=cfg.ccxt_api_key,

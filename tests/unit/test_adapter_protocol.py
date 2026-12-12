@@ -1,12 +1,16 @@
 """Adapter interface conformance: both adapters satisfy the Protocol."""
 from __future__ import annotations
 
+import pytest
+
 from aeigis.adapters.base import AccountDataAdapter, MarketDataAdapter
-from aeigis.adapters.ccxt import CcxtAdapter
 from aeigis.adapters.oanda import OandaAdapter
 
 
 def test_ccxt_adapter_satisfies_market_data_protocol():
+    pytest.importorskip("ccxt")
+    from aeigis.adapters.ccxt import CcxtAdapter
+
     adapter = CcxtAdapter("fakeex", exchange=object.__new__(type("X", (), {"id": "x"})))
     assert isinstance(adapter, MarketDataAdapter)
 
@@ -26,8 +30,17 @@ def test_venue_property_exposed():
     from tests.unit.test_oanda_adapter import FakeSession
 
     oanda = OandaAdapter("tok", "acc", session=FakeSession({}))  # type: ignore[arg-type]
-    ccxt_adapter = CcxtAdapter("fakeex", exchange=object.__new__(type("X", (), {"id": "x"})))
     assert oanda.venue is Venue.OANDA
+
+
+def test_ccxt_venue_property_exposed():
+    pytest.importorskip("ccxt")
+    from aeigis.adapters.ccxt import CcxtAdapter
+    from aeigis.contracts.enums import Venue
+
+    ccxt_adapter = CcxtAdapter(
+        "fakeex", exchange=object.__new__(type("X", (), {"id": "x"}))
+    )
     assert ccxt_adapter.venue is Venue.CCXT
 
 

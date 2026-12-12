@@ -1,3 +1,7 @@
-from aeigis.adapters.ccxt.adapter import CcxtAdapter
+from aeigis.adapters.ccxt.adapter import (
+    CCXT_INSTALL_HINT,
+    CcxtAdapter,
+    ccxt_available,
+)
 
-__all__ = ["CcxtAdapter"]
+__all__ = ["CCXT_INSTALL_HINT", "CcxtAdapter", "ccxt_available"]

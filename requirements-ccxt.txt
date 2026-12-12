@@ -1,0 +1,8 @@
+# Optional CCXT market-data extra.
+# The core install (requirements.txt) has no ccxt and no orjson.
+# Enable crypto exchange support with either:
+#   pip install -r requirements.txt -r requirements-ccxt.txt
+#   pip install -e '.[ccxt]'
+-e .[ccxt]
+ccxt==4.5.97
+orjson==3.13.0

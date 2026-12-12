@@ -146,6 +146,12 @@ def _write_report(
         f"- Command: `{' '.join(command) if command else 'not run'}`",
         f"- Summary: {summary}",
         "",
+        "## Scope",
+        "",
+        "The default core install (`requirements.txt`) excludes ccxt and orjson.",
+        "CCXT market-data support is an optional extra. Install it with",
+        "`pip install -e '.[ccxt]'`; orjson is pulled only by that extra.",
+        "",
     ]
     if command is None:
         lines.extend(

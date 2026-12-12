@@ -11,7 +11,6 @@ requires-python = ">=3.14"
 dependencies = [
     "pandas==3.1.2",
     "numpy==2.5.5",
-    "ccxt==4.5.97",
     "requests==2.34.2",
     "httpx==0.29.0",
     "python-dotenv==1.2.4",
@@ -27,6 +26,9 @@ aeigis-dashboard-server = "aeigis.dashboard.server:main"
 aeigis-approval = "aeigis.approval.cli:main"
 
 [project.optional-dependencies]
+ccxt = [
+    "ccxt==4.5.97",
+]
 dev = [
     "pytest==9.2.0",
     "pytest-cov==7.1.0",

@@ -10,7 +10,10 @@ from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
 from typing import Any, Optional
 
-import ccxt
+try:  # optional extra: the core install intentionally has no ccxt
+    import ccxt
+except ImportError:  # pragma: no cover - exercised in the core-only install
+    ccxt = None
 
 from aeigis.adapters.errors import (
     AdapterAuthError,
@@ -21,6 +24,15 @@ from aeigis.adapters.retry import with_retries
 from aeigis.contracts.enums import Timeframe, Venue
 from aeigis.contracts.market import Candle, SymbolSpec, Ticker
 from aeigis.contracts.timestamps import ensure_utc, now_utc
+
+CCXT_INSTALL_HINT = (
+    "CCXT support is not installed; install with: pip install -e .[ccxt]"
+)
+
+
+def ccxt_available() -> bool:
+    """True only when the optional ccxt dependency is importable."""
+    return ccxt is not None
 
 
 def _dec(value: Any) -> Optional[Decimal]:
@@ -71,6 +83,8 @@ class CcxtAdapter:
         if exchange is not None:
             self._exchange = exchange
         else:
+            if ccxt is None:
+                raise VenueRequestError(CCXT_INSTALL_HINT)
             if not hasattr(ccxt, exchange_id):
                 raise VenueRequestError(f"unknown ccxt exchange: {exchange_id!r}")
             exchange_class = getattr(ccxt, exchange_id)
@@ -92,25 +106,32 @@ class CcxtAdapter:
         def call() -> Any:
             try:
                 return fn(*args, **kwargs)
-            except ccxt.AuthenticationError as exc:
-                raise AdapterAuthError(
-                    f"{self._exchange_id}: authentication rejected on {method}"
-                ) from exc
-            except ccxt.ArgumentsRequired as exc:
-                raise VenueRequestError(f"{self._exchange_id}: {exc}") from exc
-            except ccxt.BadSymbol as exc:
-                raise VenueRequestError(f"{self._exchange_id}: bad symbol: {exc}") from exc
-            except ccxt.RateLimitExceeded as exc:
+            except Exception as exc:
+                if ccxt is None:
+                    raise
+                if isinstance(exc, ccxt.AuthenticationError):
+                    raise AdapterAuthError(
+                        f"{self._exchange_id}: authentication rejected on {method}"
+                    ) from exc
+                if isinstance(exc, ccxt.ArgumentsRequired):
+                    raise VenueRequestError(f"{self._exchange_id}: {exc}") from exc
+                if isinstance(exc, ccxt.BadSymbol):
+                    raise VenueRequestError(
+                        f"{self._exchange_id}: bad symbol: {exc}"
+                    ) from exc
                 # Must precede NetworkError: RateLimitExceeded subclasses it.
-                raise VenueRequestError(
-                    f"{self._exchange_id}: rate limited on {method}", status_code=429
-                ) from exc
-            except ccxt.ExchangeError as exc:  # venue-side semantic error
-                raise VenueRequestError(
-                    f"{self._exchange_id}: {type(exc).__name__}: {exc}"
-                ) from exc
-            except ccxt.NetworkError as exc:
-                raise ConnectionError(str(exc)) from exc  # handled below
+                if isinstance(exc, ccxt.RateLimitExceeded):
+                    raise VenueRequestError(
+                        f"{self._exchange_id}: rate limited on {method}",
+                        status_code=429,
+                    ) from exc
+                if isinstance(exc, ccxt.ExchangeError):
+                    raise VenueRequestError(
+                        f"{self._exchange_id}: {type(exc).__name__}: {exc}"
+                    ) from exc
+                if isinstance(exc, ccxt.NetworkError):
+                    raise ConnectionError(str(exc)) from exc  # handled below
+                raise
 
         # with_retries converts exhausted transient failures into
         # DataUnavailableError / RateLimitError; auth/venue errors propagate.

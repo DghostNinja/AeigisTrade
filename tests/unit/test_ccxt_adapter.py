@@ -5,8 +5,9 @@ from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from typing import Any, Optional
 
-import ccxt
 import pytest
+
+ccxt = pytest.importorskip("ccxt")
 
 from aeigis.adapters.ccxt import CcxtAdapter
 from aeigis.adapters.errors import (

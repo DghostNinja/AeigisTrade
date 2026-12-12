@@ -12,7 +12,6 @@ import pytest
 import requests
 
 import aeigis.forward.live as live
-from aeigis.adapters.ccxt import CcxtAdapter
 from aeigis.adapters.errors import DataUnavailableError, RateLimitError, VenueRequestError
 from aeigis.config.settings import Settings
 from aeigis.contracts.enums import Timeframe, Venue
@@ -107,13 +106,25 @@ def test_build_adapter_constructs_configured_adapters() -> None:
         Settings(oanda_api_token="token", oanda_account_id="account"),
     )
     assert oanda.venue is Venue.OANDA
-    ccxt = build_adapter(Venue.CCXT, Settings(ccxt_exchange="binance"))
-    assert isinstance(ccxt, CcxtAdapter)
     deriv = build_adapter(
         Venue.DERIV,
         Settings(deriv_api_token="token", deriv_app_id="app"),
     )
     assert deriv.venue is Venue.DERIV
+
+
+def test_build_adapter_constructs_ccxt_when_installed() -> None:
+    pytest.importorskip("ccxt")
+    from aeigis.adapters.ccxt import CcxtAdapter
+
+    ccxt = build_adapter(Venue.CCXT, Settings(ccxt_exchange="binance"))
+    assert isinstance(ccxt, CcxtAdapter)
+
+
+def test_build_adapter_ccxt_missing_raises_install_hint(monkeypatch) -> None:
+    monkeypatch.setattr("aeigis.adapters.ccxt.adapter.ccxt", None)
+    with pytest.raises(AdapterNotConfigured, match=r"pip install -e \.\[ccxt\]"):
+        build_adapter(Venue.CCXT, Settings(ccxt_exchange="binance"))
 
 
 def test_fetch_symbol_data_uses_closed_candles_and_spec() -> None:
@@ -300,6 +311,9 @@ _NETWORK_ERRORS = (
 
 @pytest.mark.integration
 def test_live_ccxt_paper_cycle_smoke_skips_on_network_error() -> None:
+    pytest.importorskip("ccxt")
+    from aeigis.adapters.ccxt import CcxtAdapter
+
     try:
         adapter = CcxtAdapter("binance", max_retries=1, timeout_ms=15_000)
         cycle = run_live_paper_cycle(

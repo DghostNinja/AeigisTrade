@@ -431,8 +431,14 @@ def build_default_adapter_factory(settings: Any) -> AdapterFactory:
                 max_retries=settings.max_retries,
             )
         if venue is Venue.CCXT:
-            from aeigis.adapters.ccxt.adapter import CcxtAdapter
+            from aeigis.adapters.ccxt.adapter import (
+                CCXT_INSTALL_HINT,
+                CcxtAdapter,
+                ccxt_available,
+            )
 
+            if not ccxt_available():
+                raise ToolPolicyError(CCXT_INSTALL_HINT)
             return CcxtAdapter(
                 settings.ccxt_exchange,
                 api_key=settings.ccxt_api_key,
