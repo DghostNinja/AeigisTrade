@@ -227,6 +227,12 @@ def run_live_tcr_backtest(
     )
     if preset == "tcr":
         config = BacktestConfig.tcr(initial_balance=balance)
+    elif preset == "tcr_tuned":
+        from aeigis.smc.config import SMCPresets
+
+        config = BacktestConfig.tcr(
+            initial_balance=balance, smc=SMCPresets.tcr_tuned()
+        )
     elif preset == "legacy":
         from aeigis.risk.config import RiskConfig
         from aeigis.smc.config import SMCPresets

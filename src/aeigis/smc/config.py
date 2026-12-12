@@ -145,6 +145,32 @@ class SMCPresets:
         return SMCConfig(**values)
 
     @staticmethod
+    def tcr_tuned(**overrides: object) -> SMCConfig:
+        """Pragmatic TCR profile meant to actually trade.
+
+        Keeps the headline rules (FVG inside the order block, premium/discount
+        entry) plus core structure, and relaxes the gates that starved the
+        strict preset: liquidity sweep and inducement become optional, and the
+        entry windows widen to the London and New York sessions. Used to
+        measure a realistic, still selective edge instead of zero trades.
+        """
+        values: dict[str, object] = {
+            "require_liquidity_sweep": False,
+            "require_inducement": False,
+            "require_fvg_in_ob": True,
+            "require_premium_discount_entry": True,
+            "require_trade_window": True,
+            "trade_windows": ("08:00-12:00", "13:00-17:00"),
+            "trade_timezone_offset_minutes": TCR_TIMEZONE_OFFSET_MINUTES,
+            "target_r_multiple": 3.0,
+            "min_target_clearance": 0.25,
+            "ob_max_tests": 3,
+            "continuation_preference": True,
+        }
+        values.update(overrides)
+        return SMCConfig(**values)
+
+    @staticmethod
     def legacy(**overrides: object) -> SMCConfig:
         values: dict[str, object] = {
             "require_liquidity_sweep": False,
