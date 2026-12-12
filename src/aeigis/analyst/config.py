@@ -137,6 +137,8 @@ class AnalystConfig:
     http_timeout_seconds: float = 15.0
     max_retries: int = 3
     freshness_max_age_periods: int = 3
+    freshness_tolerance: float = 2.0
+    ignore_market_gate: bool = False
     news_filter_enabled: bool = False
     news_window_minutes: int = 30
     news_min_impact: str = "High"
@@ -187,6 +189,9 @@ class AnalystConfig:
         if seconds <= 0:
             raise ValueError("interval must be > 0")
         return replace(self, alert_interval=int(seconds))
+
+    def with_market_gate_ignored(self, ignored: bool = True) -> "AnalystConfig":
+        return replace(self, ignore_market_gate=bool(ignored))
 
 
 def load_analyst_config(
@@ -239,6 +244,10 @@ def load_analyst_config(
         max_retries=_integer(values, "MAX_RETRIES", 3),
         freshness_max_age_periods=_integer(
             values, "FRESHNESS_MAX_AGE_PERIODS", 3
+        ),
+        freshness_tolerance=_float(values, "FRESHNESS_TOLERANCE", 2.0),
+        ignore_market_gate=_boolean(
+            values, "AEIGIS_IGNORE_MARKET_GATE", False
         ),
         news_filter_enabled=_boolean(values, "NEWS_FILTER_ENABLED", False),
         news_window_minutes=_integer(values, "NEWS_WINDOW_MINUTES", 30),

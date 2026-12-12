@@ -1,4 +1,4 @@
-# Secrets — never commit (spec §8, D1)
+# Secrets - never commit (spec §8, D1)
 .env
 .env.*
 !.env.example
@@ -13,7 +13,7 @@ venv/
 *.db
 *.db-wal
 *.db-shm
-data/
+/data/
 
 # Python
 __pycache__/

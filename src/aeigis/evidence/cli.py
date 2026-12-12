@@ -88,6 +88,14 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="With --report, emit JSON instead of a text table.",
     )
+    parser.add_argument(
+        "--ignore-market-gate",
+        action="store_true",
+        help=(
+            "Force the market-hours and freshness gate OFF (manual or "
+            "backtest experiments only; default is gate enforced)."
+        ),
+    )
     return parser
 
 
@@ -187,6 +195,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             watchlist=_watchlist(args),
             interval=args.interval or DEFAULT_INTERVAL_SECONDS,
             paper_min_volume=paper_min_volume,
+            ignore_market_gate=args.ignore_market_gate,
         )
         symbols = _symbols_from_args(args)
         if args.interval is None or args.once:

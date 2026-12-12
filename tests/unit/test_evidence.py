@@ -85,7 +85,9 @@ def _item_with_m5(item, m5):
     return replace(item, m5=tuple(m5))
 
 
-def _recorder(tmp_path, adapter, *, now=None, interval=300):
+def _recorder(
+    tmp_path, adapter, *, now=None, interval=300, ignore_market_gate=False
+):
     store = EvidenceStore(str(tmp_path / "evidence.db"))
     recorder = EvidenceRecorder(
         adapter,
@@ -93,6 +95,7 @@ def _recorder(tmp_path, adapter, *, now=None, interval=300):
         watchlist=(adapter.item.symbol,),
         config=signal_config(),
         interval=interval,
+        ignore_market_gate=ignore_market_gate,
         now_fn=now or (lambda: adapter.item.m5[-1].close_time),
     )
     return recorder, store
@@ -215,6 +218,72 @@ def test_market_closed_is_graceful_and_recorded(tmp_path) -> None:
     assert evals[0]["decision"] == "NO_TRADE"
     assert evals[0]["reason"].startswith("market_closed")
     assert store.all_trades() == []
+    store.close()
+
+
+def test_saturday_timestamp_records_no_trade_and_opens_nothing(tmp_path) -> None:
+    dataset = signal_dataset(m5_rows=WIN_ROWS)
+    item = dataset.symbols[0]
+    adapter = ScriptedAdapter(_item_with_m5(item, item.m5[:4]))
+    saturday = datetime(2026, 6, 6, 12, 0, tzinfo=UTC)
+    recorder, store = _recorder(tmp_path, adapter, now=lambda: saturday)
+
+    results = recorder.run_once()
+
+    assert len(results) == 1
+    assert results[0].status == "MARKET_CLOSED"
+    assert results[0].decision == "NO_TRADE"
+    assert results[0].opened == 0
+    assert store.all_trades() == []
+    evals = store.evaluations()
+    assert len(evals) == 1
+    assert evals[0]["decision"] == "NO_TRADE"
+    assert evals[0]["reason"].startswith("market closed")
+    store.close()
+
+
+def test_stale_data_on_open_market_records_no_trade(tmp_path) -> None:
+    dataset = signal_dataset(m5_rows=WIN_ROWS)
+    item = dataset.symbols[0]
+    adapter = ScriptedAdapter(_item_with_m5(item, item.m5[:4]))
+    monday_afternoon = datetime(2026, 6, 1, 16, 0, tzinfo=UTC)
+    recorder, store = _recorder(
+        tmp_path, adapter, now=lambda: monday_afternoon
+    )
+
+    results = recorder.run_once()
+
+    assert results[0].status == "STALE_DATA"
+    assert results[0].decision == "NO_TRADE"
+    assert results[0].opened == 0
+    assert store.all_trades() == []
+    evals = store.evaluations()
+    assert len(evals) == 1
+    assert evals[0]["decision"] == "NO_TRADE"
+    assert evals[0]["reason"].startswith("stale data")
+    store.close()
+
+
+def test_force_ignore_market_gate_allows_weekend_experiment(tmp_path) -> None:
+    dataset = signal_dataset(m5_rows=WIN_ROWS)
+    item = dataset.symbols[0]
+    adapter = ScriptedAdapter(_item_with_m5(item, item.m5[:4]))
+    saturday = datetime(2026, 6, 6, 12, 0, tzinfo=UTC)
+    recorder, store = _recorder(
+        tmp_path,
+        adapter,
+        now=lambda: saturday,
+        ignore_market_gate=True,
+    )
+
+    results = recorder.run_once()
+
+    assert results[0].status == "TRADE"
+    assert results[0].opened == 1
+    assert len(store.open_trades()) == 1
+    assert all(
+        row["reason"] != "market closed" for row in store.evaluations()
+    )
     store.close()
 
 

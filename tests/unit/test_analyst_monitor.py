@@ -104,11 +104,24 @@ def test_monitor_sends_once_and_journals_paper_signal(tmp_path) -> None:
 def test_monitor_skips_stale_data(tmp_path) -> None:
     item = signal_dataset().symbols[0]
     monitor, notifier, _ = make_monitor(
-        tmp_path, item=item, now=ENTRY_CLOSE + timedelta(days=5)
+        tmp_path, item=item, now=ENTRY_CLOSE + timedelta(hours=5)
     )
     results = monitor.run_once()
     assert results[0].status == "NO_TRADE"
     assert "stale" in results[0].detail
+    assert notifier.sent == []
+
+
+def test_monitor_suppressed_when_market_closed(tmp_path) -> None:
+    item = signal_dataset().symbols[0]
+    # ENTRY_CLOSE + 5 days is Saturday 2026-06-06, inside the forex weekend.
+    monitor, notifier, _ = make_monitor(
+        tmp_path, item=item, now=ENTRY_CLOSE + timedelta(days=5)
+    )
+    results = monitor.run_once()
+    assert results[0].status == "NO_TRADE"
+    assert "market closed" in results[0].detail
+    assert "weekend" in results[0].detail
     assert notifier.sent == []
 
 

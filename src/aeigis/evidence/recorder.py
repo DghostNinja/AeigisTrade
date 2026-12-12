@@ -42,8 +42,9 @@ from aeigis.backtest.config import BacktestConfig
 from aeigis.backtest.execution import ExecutionModel
 from aeigis.backtest.models import OpenTrade
 from aeigis.backtest.proposals import build_proposal
-from aeigis.contracts.enums import Side, Venue
+from aeigis.contracts.enums import Side, Timeframe, Venue
 from aeigis.contracts.timestamps import ensure_utc, now_utc
+from aeigis.data.freshness import candle_fresh
 from aeigis.evidence.models import (
     NO_TRADE,
     REJECTED,
@@ -59,6 +60,11 @@ from aeigis.evidence.store import (
 )
 from aeigis.forward.live import LiveDataConfig, fetch_symbol_data
 from aeigis.risk.engine import evaluate
+from aeigis.sessions.market_hours import (
+    DEFAULT_MARKET_HOURS,
+    MarketHoursConfig,
+    market_status,
+)
 from aeigis.smc.mtf import analyze
 from aeigis.smc.utils import closed_candles
 
@@ -78,6 +84,7 @@ M15_COUNT = 400
 M5_COUNT = 600
 PAGE_SIZE = 1400
 DEFAULT_PAPER_MIN_VOLUME = Decimal("0.01")
+DEFAULT_FRESHNESS_TOLERANCE = 2.0
 
 
 @dataclass
@@ -104,6 +111,17 @@ def _truncate(text: str, limit: int = 600) -> str:
     return text if len(text) <= limit else text[: limit - 3] + "..."
 
 
+def _last_closed_close_time(candles, now: datetime) -> Optional[datetime]:
+    closed = [
+        candle
+        for candle in candles
+        if candle.is_closed and candle.close_time <= now
+    ]
+    if not closed:
+        return None
+    return max(closed, key=lambda candle: candle.open_time).close_time
+
+
 class EvidenceRecorder:
     """Run the production paper pipeline on a schedule and accumulate evidence."""
 
@@ -121,12 +139,17 @@ class EvidenceRecorder:
         m15_count: int = M15_COUNT,
         m5_count: int = M5_COUNT,
         page_size: int = PAGE_SIZE,
+        freshness_tolerance: float = DEFAULT_FRESHNESS_TOLERANCE,
+        ignore_market_gate: bool = False,
+        market_hours: MarketHoursConfig = DEFAULT_MARKET_HOURS,
         logger: Optional[logging.Logger] = None,
         now_fn: Callable[[], datetime] = now_utc,
         sleep: Callable[[float], None] = time.sleep,
     ) -> None:
         if interval <= 0:
             raise ValueError("interval must be > 0")
+        if freshness_tolerance < 0:
+            raise ValueError("freshness_tolerance must be >= 0")
         self.adapter = adapter
         self.config = config or BacktestConfig()
         self.interval = int(interval)
@@ -137,6 +160,9 @@ class EvidenceRecorder:
         self.m15_count = int(m15_count)
         self.m5_count = int(m5_count)
         self.page_size = int(page_size)
+        self.freshness_tolerance = float(freshness_tolerance)
+        self.ignore_market_gate = bool(ignore_market_gate)
+        self.market_hours = market_hours
         self.watchlist = tuple(dict.fromkeys(str(item).strip() for item in watchlist if str(item).strip()))
         self.store = store or EvidenceStore(db_path)
         self._owns_store = store is None
@@ -310,6 +336,10 @@ class EvidenceRecorder:
         item = fetch_symbol_data(self.adapter, self._data_config(symbol))
         if not item.h4 or not item.m15 or not item.m5:
             raise DataUnavailableError(f"incomplete candle history for {symbol}")
+
+        gate = self._market_gate(symbol, item, now)
+        if gate is not None:
+            return gate
 
         model = ExecutionModel(
             item.spec,
@@ -705,6 +735,74 @@ class EvidenceRecorder:
                 + (f": {detail}" if detail else "")
             )
         return "confirmed setup could not be mapped to valid levels"
+
+    def _market_gate(
+        self, symbol: str, item, now: datetime
+    ) -> Optional[SymbolResult]:
+        """Return a NO_TRADE result when the market is closed or data is stale."""
+        if self.ignore_market_gate:
+            return None
+
+        is_open, market_reason = market_status(
+            symbol, now, config=self.market_hours
+        )
+        if not is_open:
+            return self._record_gate(
+                symbol,
+                now,
+                "MARKET_CLOSED",
+                f"market closed: {market_reason}",
+            )
+
+        for timeframe, candles in (
+            (Timeframe.H4, item.h4),
+            (Timeframe.M15, item.m15),
+            (Timeframe.M5, item.m5),
+        ):
+            last_close = _last_closed_close_time(candles, now)
+            fresh, detail = candle_fresh(
+                last_close,
+                timeframe.seconds,
+                now,
+                tolerance=self.freshness_tolerance,
+            )
+            if not fresh:
+                return self._record_gate(
+                    symbol,
+                    now,
+                    "STALE_DATA",
+                    f"stale data: {timeframe.value} {detail}",
+                )
+        return None
+
+    def _record_gate(
+        self, symbol: str, now: datetime, status: str, reason: str
+    ) -> SymbolResult:
+        timeframe = self.config.smc.setup_timeframe.value
+        reason = _truncate(reason)
+        self.store.record_evaluation(
+            Evaluation(
+                as_of=now,
+                symbol=symbol,
+                timeframe=timeframe,
+                bias=None,
+                trend=None,
+                setup_found=False,
+                setup_id=None,
+                decision=NO_TRADE,
+                reason=reason,
+            ),
+            created_at=now,
+        )
+        return SymbolResult(
+            symbol=symbol,
+            status=status,
+            detail=_truncate(reason, 240),
+            evaluations=1,
+            opened=0,
+            closed=0,
+            decision=NO_TRADE,
+        )
 
     def _record_unavailable(
         self, symbol: str, now: datetime, status: str, detail: str

@@ -26,7 +26,8 @@ from aeigis.context.service import news_events_for_risk
 from aeigis.contracts.enums import Timeframe
 from aeigis.contracts.market import Candle
 from aeigis.contracts.timestamps import ensure_utc, now_utc
-from aeigis.data.freshness import check_freshness
+from aeigis.data.freshness import candle_fresh
+from aeigis.sessions.market_hours import market_status
 from aeigis.smc.config import SMCConfig
 from aeigis.smc.mtf import analyze
 from aeigis.smc.utils import closed_candles
@@ -192,6 +193,19 @@ class AnalystMonitor:
     def _process(
         self, item: WatchItem, now: datetime, news: Sequence
     ) -> MonitorResult:
+        if not self.config.ignore_market_gate:
+            is_open, market_reason = market_status(item.symbol, now)
+            if not is_open:
+                detail = f"market closed: {market_reason}"
+                self._logger.info(
+                    "analyst %s NO_TRADE: %s", item.symbol, detail
+                )
+                return MonitorResult(
+                    symbol=item.symbol,
+                    status="NO_TRADE",
+                    detail=detail,
+                )
+
         spec = with_retries(
             lambda: self.adapter.get_symbol_spec(item.symbol),
             max_retries=self.config.max_retries,
@@ -201,22 +215,26 @@ class AnalystMonitor:
         m15 = self._fetch_closed(item.symbol, Timeframe.M15, M15_COUNT, now)
         m5 = self._fetch_closed(item.symbol, Timeframe.M5, M5_COUNT, now)
 
-        for timeframe, candles in zip(_STRATEGY_TIMEFRAMES, (h4, m15, m5)):
-            report = check_freshness(
-                candles,
-                timeframe,
-                now=now,
-                max_age_periods=self.config.freshness_max_age_periods,
-            )
-            if not report.is_fresh:
-                return MonitorResult(
-                    symbol=item.symbol,
-                    status="NO_TRADE",
-                    detail=(
-                        f"stale {timeframe.value} data: "
-                        + "; ".join(report.reasons)
-                    ),
+        if not self.config.ignore_market_gate:
+            for timeframe, candles in zip(
+                _STRATEGY_TIMEFRAMES, (h4, m15, m5)
+            ):
+                fresh, detail = candle_fresh(
+                    candles[-1].close_time,
+                    timeframe.seconds,
+                    now,
+                    tolerance=self.config.freshness_tolerance,
                 )
+                if not fresh:
+                    reason = f"stale data: {timeframe.value} {detail}"
+                    self._logger.info(
+                        "analyst %s NO_TRADE: %s", item.symbol, reason
+                    )
+                    return MonitorResult(
+                        symbol=item.symbol,
+                        status="NO_TRADE",
+                        detail=reason,
+                    )
 
         spread = self._spread(item.symbol)
         bundle = analyze(

@@ -57,6 +57,14 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Analyze and journal but do not deliver notifications.",
     )
+    parser.add_argument(
+        "--ignore-market-gate",
+        action="store_true",
+        help=(
+            "Force the market-hours and freshness gate OFF (manual or "
+            "backtest experiments only; default is gate enforced)."
+        ),
+    )
     return parser
 
 
@@ -131,6 +139,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             logger.error("--interval must be > 0")
             return 2
         config = config.with_interval(args.interval)
+    if args.ignore_market_gate:
+        config = config.with_market_gate_ignored(True)
 
     notifier = _build_notifier(config, args)
     if notifier is None:
