@@ -164,31 +164,51 @@ def identify_setup(
     elif inducement is not None:
         reasons.append(f"Inducement/IDM at {inducement.level} (not required)")
 
-    if config.require_fvg_in_ob:
+    if (
+        config.fvg_or_premium
+        and config.require_fvg_in_ob
+        and config.require_premium_discount_entry
+    ):
+        edges = []
         if has_fvg:
-            reasons.append(
-                f"Order block contains unfilled FVG/imbalance "
-                f"({', '.join(overlap_refs)})"
-            )
-        else:
-            invalid_reasons.append(
-                "order block does not contain an unfilled FVG/imbalance"
-            )
-    elif has_fvg:
-        reasons.append("Order block contains an FVG (not required)")
-
-    if config.require_premium_discount_entry:
+            edges.append(f"FVG in order block ({', '.join(overlap_refs)})")
         if zone_ok:
-            reasons.append(
-                f"Entry is in the required H4 "
-                f"{'discount' if direction is Direction.BULLISH else 'premium'} half"
+            edges.append(
+                f"entry in H4 {'discount' if direction is Direction.BULLISH else 'premium'} half"
             )
+        if edges:
+            reasons.append("Quality confluence: " + "; ".join(edges))
         else:
             invalid_reasons.append(
-                f"{direction.value.lower()} entry requires H4 "
-                f"{'discount' if direction is Direction.BULLISH else 'premium'} "
-                f"but price is {bias.premium_discount.zone.value.lower()}"
+                "no quality confluence: order block lacks an unfilled FVG and "
+                "entry is on the wrong premium/discount half"
             )
+    else:
+        if config.require_fvg_in_ob:
+            if has_fvg:
+                reasons.append(
+                    f"Order block contains unfilled FVG/imbalance "
+                    f"({', '.join(overlap_refs)})"
+                )
+            else:
+                invalid_reasons.append(
+                    "order block does not contain an unfilled FVG/imbalance"
+                )
+        elif has_fvg:
+            reasons.append("Order block contains an FVG (not required)")
+
+        if config.require_premium_discount_entry:
+            if zone_ok:
+                reasons.append(
+                    f"Entry is in the required H4 "
+                    f"{'discount' if direction is Direction.BULLISH else 'premium'} half"
+                )
+            else:
+                invalid_reasons.append(
+                    f"{direction.value.lower()} entry requires H4 "
+                    f"{'discount' if direction is Direction.BULLISH else 'premium'} "
+                    f"but price is {bias.premium_discount.zone.value.lower()}"
+                )
 
     if config.require_trade_window:
         if window_ok:

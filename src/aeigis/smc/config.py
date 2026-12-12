@@ -77,6 +77,7 @@ class SMCConfig(BaseModel):
     inducement_lookback: int = Field(default=20, ge=1)
     require_fvg_in_ob: bool = True
     require_premium_discount_entry: bool = True
+    fvg_or_premium: bool = False
     require_trade_window: bool = True
     trade_windows: tuple[str, ...] = TCR_TRADE_WINDOWS
     trade_timezone_offset_minutes: int = Field(
@@ -159,6 +160,7 @@ class SMCPresets:
             "require_inducement": False,
             "require_fvg_in_ob": True,
             "require_premium_discount_entry": True,
+            "fvg_or_premium": True,
             "require_trade_window": True,
             "trade_windows": ("08:00-12:00", "13:00-17:00"),
             "trade_timezone_offset_minutes": TCR_TIMEZONE_OFFSET_MINUTES,
