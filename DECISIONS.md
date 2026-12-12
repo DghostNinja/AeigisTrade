@@ -193,3 +193,40 @@ failed source is recorded as a note; the collector does not fabricate rows.
 **Explanation rule:** curated notes are fixed text. Only feed-supplied forecast
 and previous values are shown. A title outside the curated list gets a neutral
 one-liner rather than a guessed reaction.
+
+---
+
+## D7 — 2026-12-12 — Analyst Telegram delivery layer (research/paper only)
+
+**Decision:** add an `aeigis.analyst` delivery layer that monitors a Deriv
+watchlist, runs the existing deterministic SMC and risk engines on live closed
+candles and sends a formatted Telegram plan. It is a notification surface, not
+an execution path.
+
+**Implementation choices:**
+- **Reuse, do not fork:** `monitor.py` calls `smc.mtf.analyze` and `plan.py`
+  calls the production `backtest.proposals.build_proposal` plus
+  `risk.engine.evaluate`. No SMC, sizing, SL/TP or risk rule is redefined.
+- **Closed candles only:** H4/M15/M5 bars are fetched with
+  `include_forming=False`, future-closing bars are dropped defensively, and the
+  existing `data.freshness.check_freshness` gate rejects stale series per
+  timeframe. A bad symbol is logged and skipped; the loop never crashes.
+- **Plan contents:** entry at the last closed M5 close, stop at the originating
+  order block with the configured buffer, target from the configured reward
+  multiple, and the risk engine's authoritative final volume, monetary risk
+  and effective R:R. Risk percentage and paper balance come from
+  `AEIGIS_RISK_PCT` and `AEIGIS_ACCOUNT_BALANCE`.
+- **News context:** cached calendar rows are read from SQLite. The plan always
+  carries a deterministic note and an NFP/CPI/FOMC window warning. The risk
+  engine's news gate is optional and uses the existing `NewsEvent` input.
+- **Delivery:** `notify.py` posts `sendMessage` through `httpx` only, with a
+  timeout, HTML parse mode, previews disabled, and token-free logging.
+  `--dry-run` prints the exact message and performs no network call.
+- **De-duplication:** keys are `symbol|timeframe|setup_id` and persist in
+  `data/analyst_state/dedupe.json`. A key is suppressed while its setup is
+  valid; after expiry it may re-alert only after the configured cooldown.
+- **Journal:** every delivered plan is appended to the forward SQLite store as
+  a confirmed `SignalRecord` under an `analyst-paper:<symbol>` session. No
+  entry, exit, order or fill is written, so a plan can never look executed.
+- **Scope:** no order-submission code exists in the package, and a live
+  Telegram message is never sent by the test suite.

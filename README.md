@@ -29,6 +29,7 @@ src/aeigis/
   forward/     paper trading, forward journal, divergence and drift detection
   context/     economic calendar, curated explanations and crypto breadth
   dashboard/   read only self contained HTML journal and market-context panels
+  analyst/     live watchlist monitor, Telegram plan alerts, alert de-duplication
   mcp/         MCP server exposing the engines as tools
   config/      environment driven settings, secrets redacted
 ```
@@ -113,6 +114,48 @@ Open `http://127.0.0.1:8765/`. The page fetches `/api/overview`,
 cached in memory for 25 seconds and fall back to the last good value when a
 source is down. Credentials stay in the server process. See
 `src/aeigis/dashboard/README.md` for options.
+
+## Analyst watchlist alerts (research/paper only)
+
+`aeigis.analyst` monitors live Deriv closed candles, runs the exact production
+H4/M15/M5 SMC pipeline and risk engine, and sends a ready-to-review trade plan
+to Telegram. It never places or approves an order.
+
+Configure `.env`:
+
+```
+TELEGRAM_BOT_TOKEN=
+TELEGRAM_CHAT_ID=
+AEIGIS_WATCHLIST=frxEURUSD,frxGBPUSD,frxUSDJPY,frxXAUUSD,cryBTCUSD,cryETHUSD
+AEIGIS_RISK_PCT=1.0
+AEIGIS_ACCOUNT_BALANCE=10000
+AEIGIS_ALERT_INTERVAL=300
+AEIGIS_DASHBOARD_BASE=http://127.0.0.1:8787
+```
+
+Watchlist entries may carry display names with `=`:
+`AEIGIS_WATCHLIST=frxEURUSD=EUR/USD,cryBTCUSD=Bitcoin`. The existing
+`DERIV_API_TOKEN` and `DERIV_APP_ID` variables are used for market data.
+Alerts are de-duplicated by symbol, timeframe and setup id and persisted under
+`data/analyst_state`. Each delivered plan is appended to the forward paper
+journal as a signal, never as an executed trade.
+
+Run one cycle, restrict to one symbol, run continuously, or preview without
+sending:
+
+```
+python -m aeigis.analyst --once
+python -m aeigis.analyst --once --symbol frxEURUSD
+python -m aeigis.analyst --interval 300
+python -m aeigis.analyst --once --dry-run
+python -m aeigis.analyst --once --no-send
+```
+
+`--dry-run` prints the formatted Telegram message to stdout and makes no
+Telegram request. `--no-send` runs analysis and journaling without printing or
+sending. A missing or stale market feed is logged and skipped; the loop keeps
+running.
+
 
 ## MCP tools
 
