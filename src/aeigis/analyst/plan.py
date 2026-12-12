@@ -18,6 +18,7 @@ from typing import Optional, Sequence
 
 from aeigis.backtest.config import BacktestConfig, ExecutionConfig
 from aeigis.backtest.proposals import TradeProposal, build_proposal
+from aeigis.backtest.regime import SessionTag, tag_session
 from aeigis.contracts.enums import Side, Timeframe, Venue
 from aeigis.contracts.market import Candle, SymbolSpec
 from aeigis.contracts.timestamps import ensure_utc
@@ -81,6 +82,11 @@ class TradePlan:
     ob_low: Decimal
     ob_high: Decimal
     as_of: datetime
+    trend: str = ""
+    session: str = ""
+    setup_type: str = ""
+    why: str = ""
+    valid_until: Optional[datetime] = None
     approved: bool = True
     risk_decision: Optional[RiskDecision] = field(
         default=None, repr=False, compare=False
@@ -202,6 +208,34 @@ def _invalidation(setup, stop_loss: Decimal) -> str:
         f"stop at {stop_loss} is hit. The order block {setup.ob_low} to "
         f"{setup.ob_high} must stay fresh."
     )
+
+
+_SESSION_NAMES = {
+    SessionTag.ASIA: "Asia",
+    SessionTag.LONDON: "London",
+    SessionTag.NEW_YORK: "New York",
+    SessionTag.OFF_HOURS: "Off hours",
+}
+
+
+def _session_name(moment: datetime) -> str:
+    return _SESSION_NAMES.get(tag_session(moment), "Off hours")
+
+
+def _setup_type(setup) -> str:
+    return f"{setup.timeframe.value} BOS order block retest"
+
+
+def _why(setup) -> str:
+    """A plain-English one-liner derived from the first concrete setup reason."""
+    for reason in setup.reasons:
+        text = " ".join(str(reason).split())
+        if not text:
+            continue
+        text = text.split(" at ")[0].strip().rstrip(".")
+        if text:
+            return f"{text}, entering on the order block retest."
+    return f"{setup.timeframe.value} BOS setup, entering on the order block retest."
 
 
 def analyst_risk_config(
@@ -362,6 +396,11 @@ def build_plan(
         ob_low=setup.ob_low,
         ob_high=setup.ob_high,
         as_of=moment,
+        trend=bundle.structure.trend.value,
+        session=_session_name(moment),
+        setup_type=_setup_type(setup),
+        why=_why(setup),
+        valid_until=ensure_utc(setup.valid_until),
         risk_decision=decision,
         backtest_config=config,
     )

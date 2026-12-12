@@ -102,6 +102,45 @@ def test_toggles_show_fvg_swings_and_keep_labels_concise() -> None:
     assert all(marker["text"] == "" for marker in swings)
 
 
+def test_declutter_keeps_only_recent_structure_labels() -> None:
+    segments = [
+        {
+            "kind": "BOS",
+            "label": "BOS BULLISH",
+            "startTime": index,
+            "endTime": index,
+            "startPrice": 1.0,
+            "endPrice": 1.1,
+            "color": "#1f9d55",
+        }
+        for index in range(12)
+    ]
+    markers = [
+        {
+            "kind": "BOS",
+            "time": index,
+            "price": 1.0,
+            "color": "#1f9d55",
+            "text": "BOS BULLISH",
+            "shape": "arrowUp",
+            "position": "belowBar",
+        }
+        for index in range(10)
+    ]
+    filtered = declutter_overlays(
+        {"boxes": [], "segments": segments, "markers": markers, "priceLines": []}
+    )
+    assert len(filtered["segments"]) == 8
+    assert all(segment["label"] == "BOS" for segment in filtered["segments"])
+    assert sum(1 for segment in filtered["segments"] if segment.get("emphasis")) == 1
+    assert sum(
+        1 for segment in filtered["segments"] if segment.get("labelVisible")
+    ) == 3
+    labelled = [marker for marker in filtered["markers"] if marker.get("text")]
+    assert len(labelled) == 4
+    assert all(marker["text"] == "BOS" for marker in labelled)
+
+
 def test_trade_and_equilibrium_layers_can_be_hidden() -> None:
     payload = build_chart_payload(
         {

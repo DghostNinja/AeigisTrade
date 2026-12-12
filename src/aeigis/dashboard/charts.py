@@ -71,6 +71,11 @@ CHART_BAR_COUNTS: dict[Timeframe, int] = {
 }
 DEFAULT_CHART_SYMBOLS: tuple[str, ...] = ("EUR/USD", "BTC/USD", "ETH/USD")
 STALE_PERIODS = 2
+# Clean defaults: keep the chart readable by drawing only the newest structure
+# lines and labelling only the most recent handful.
+MAX_STRUCTURE_EVENTS = 8
+RECENT_STRUCTURE_LABELS = 3
+RECENT_STRUCTURE_MARKERS = 4
 
 CHART_LAYERS: tuple[dict[str, object], ...] = (
     {"id": "order_blocks", "label": "Order Blocks", "default": True},
@@ -229,13 +234,16 @@ def overlays_from_annotations(annotations: ChartAnnotations) -> dict[str, Any]:
 
 
 def structure_overlays(structure: StructureResult) -> dict[str, Any]:
-    """Map BOS/CHoCH events to labelled trend lines and swings to markers."""
+    """Map recent BOS/CHoCH events to short trend lines and swings to markers."""
     segments: list[dict[str, Any]] = []
-    for event in structure.events:
+    for event in list(structure.events)[-MAX_STRUCTURE_EVENTS:]:
+        kind = event.kind.value
         segments.append(
             {
-                "kind": event.kind.value,
-                "label": _clean(f"{event.kind.value} {event.direction.value}"),
+                "kind": kind,
+                "label": _clean(kind),
+                "title": _clean(f"{kind} {event.direction.value}"),
+                "direction": event.direction.value,
                 "startTime": _epoch(event.reference_swing.time),
                 "startPrice": float(event.reference_price),
                 "endTime": _epoch(event.break_time),
@@ -304,6 +312,35 @@ def _newest_value(items: Sequence[dict[str, Any]], key: str) -> Optional[int]:
     return newest
 
 
+def _recent_cutoff(
+    items: Sequence[dict[str, Any]], key: str, count: int
+) -> Optional[int]:
+    values = sorted(
+        {
+            int(item[key])
+            for item in items
+            if item.get(key) is not None
+        }
+    )
+    if not values:
+        return None
+    index = min(max(1, count), len(values))
+    return values[-index]
+
+
+def _short_structure_text(kind: str, text: object) -> str:
+    upper = str(text or "").upper()
+    if "CHOCH" in upper or kind.upper() == "CHOCH":
+        return "CHoCH"
+    if "BOS" in upper or kind.upper() == "BOS":
+        return "BOS"
+    if kind == "ZONE_TOUCH":
+        return "Touch"
+    if kind == "SETUP":
+        return "SETUP"
+    return ""
+
+
 def declutter_overlays(
     overlays: dict[str, Any],
     layers: Optional[dict[str, bool]] = None,
@@ -350,13 +387,31 @@ def declutter_overlays(
         for segment in overlays.get("segments") or ()
         if isinstance(segment, dict)
     ]
+    if declutter:
+        segments = segments[-MAX_STRUCTURE_EVENTS:]
     latest_event = _newest_value(segments, "endTime")
+    label_cutoff = (
+        _recent_cutoff(segments, "endTime", RECENT_STRUCTURE_LABELS)
+        if declutter
+        else None
+    )
     if state["structure"]:
         for segment in segments:
             item = dict(segment)
-            item["title"] = segment.get("label") or segment.get("kind") or ""
+            end_time = segment.get("endTime")
+            item["title"] = (
+                segment.get("title")
+                or segment.get("label")
+                or segment.get("kind")
+                or ""
+            )
             item["label"] = str(segment.get("kind") or "BOS")
-            item["emphasis"] = segment.get("endTime") == latest_event
+            item["emphasis"] = end_time == latest_event
+            try:
+                recent = label_cutoff is not None and int(end_time) >= label_cutoff
+            except (TypeError, ValueError):
+                recent = False
+            item["labelVisible"] = item["emphasis"] or recent
             result["segments"].append(item)
 
     markers = [
@@ -365,6 +420,16 @@ def declutter_overlays(
         if isinstance(marker, dict)
     ]
     structure_kinds = {"BOS", "CHOCH", "CHoCH", "SETUP", "ZONE_TOUCH"}
+    structure_markers = [
+        marker
+        for marker in markers
+        if str(marker.get("kind") or "") in structure_kinds
+    ]
+    marker_cutoff = (
+        _recent_cutoff(structure_markers, "time", RECENT_STRUCTURE_MARKERS)
+        if declutter
+        else None
+    )
     for marker in markers:
         kind = str(marker.get("kind") or "")
         if kind == "SWING":
@@ -380,6 +445,19 @@ def declutter_overlays(
             if not state["structure"]:
                 continue
             item = dict(marker)
+            if declutter:
+                try:
+                    recent = (
+                        marker_cutoff is not None
+                        and int(item.get("time")) >= marker_cutoff
+                    )
+                except (TypeError, ValueError):
+                    recent = False
+                item["text"] = (
+                    _short_structure_text(kind, item.get("text"))
+                    if recent
+                    else ""
+                )
         else:
             item = dict(marker)
         result["markers"].append(item)

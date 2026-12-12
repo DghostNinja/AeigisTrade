@@ -93,6 +93,9 @@ def test_bundle_overlays_include_structures_and_trade_lines() -> None:
     overlays = overlays_from_bundle(bundle)
     assert any(box["kind"] == "ORDER_BLOCK" for box in overlays["boxes"])
     assert any(segment["kind"] == "BOS" for segment in overlays["segments"])
+    assert all(
+        segment["label"] in {"BOS", "CHoCH"} for segment in overlays["segments"]
+    )
     assert any(marker["kind"] == "SWING" for marker in overlays["markers"])
 
     trade = {

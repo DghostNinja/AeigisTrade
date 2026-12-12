@@ -281,14 +281,18 @@ h1 {
 .chart-empty {
   display: grid;
   place-items: center;
+  gap: 6px;
   height: 100%;
   min-height: 160px;
+  padding: 18px;
   border: 1px dashed var(--border);
   border-radius: 12px;
   color: var(--faint);
   font-size: 0.84rem;
   text-align: center;
 }
+.chart-empty strong { color: var(--muted); font-weight: 650; }
+.chart-empty span { max-width: 44ch; line-height: 1.5; }
 .chart-panel { padding: clamp(12px, 1.8vw, 20px); }
 .chart-toolbar {
   display: flex;
@@ -475,6 +479,9 @@ th.numeric { text-align: right; }
 .item-meta { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
 .item-meta .chip { padding: 4px 8px; font-size: 0.71rem; }
 .empty {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
   padding: clamp(20px, 3vw, 30px);
   border: 1px dashed var(--border-strong);
   border-radius: 16px;
@@ -483,6 +490,8 @@ th.numeric { text-align: right; }
   font-size: 0.86rem;
   text-align: center;
 }
+.empty .icon { width: 1.35rem; height: 1.35rem; color: var(--faint); }
+.empty span { max-width: 52ch; line-height: 1.55; }
 .badge-grid { display: grid; grid-template-columns: 1fr; gap: 12px; }
 .quality { padding: clamp(14px, 1.8vw, 18px); }
 .quality-top { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 0.72rem; font-weight: 650; letter-spacing: 0.045em; text-transform: uppercase; }
@@ -727,6 +736,33 @@ th.numeric { text-align: right; }
   tbody td:last-child { padding-bottom: 0; }
   tbody tr:hover { background: var(--surface); }
 }
+@media (max-width: 420px) {
+  .wrap { padding-inline: 12px; }
+  .topbar-inner { gap: 8px; }
+  .brand-text span { display: none; }
+  .top-meta { gap: 6px; }
+  .chip { padding: 5px 8px; font-size: 0.7rem; }
+  .chip.symbols { max-width: 132px; }
+  h1 { font-size: clamp(1.6rem, 8vw, 2rem); }
+  .lede { font-size: 0.94rem; }
+  .section-head { flex-wrap: wrap; }
+  .section-head .hint {
+    order: 3;
+    width: 100%;
+    margin-left: 0;
+    text-align: left;
+    font-size: 0.72rem;
+  }
+  .chart-card, .chart-panel { padding: 10px; }
+  .chart-stage { height: clamp(290px, 76vw, 350px); min-height: 290px; }
+  .layer-control { gap: 5px; }
+  .layer-button { min-height: 34px; padding: 5px 8px; font-size: 0.7rem; }
+  .chart-button { min-height: 42px; padding: 8px 12px; font-size: 0.78rem; }
+  .chart-legend { gap: 5px; margin-top: 10px; }
+  .chart-legend .chip { padding: 4px 7px; font-size: 0.68rem; }
+  .empty { padding: 18px 14px; }
+  .item { padding: 13px; }
+}
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   *, *::before, *::after { transition: none !important; animation: none !important; }
@@ -829,7 +865,7 @@ th.numeric { text-align: right; }
         <button type="button" class="layer-button" data-layer="equilibrium" aria-pressed="true" title="Hide Equilibrium"><svg class="icon" aria-hidden="true"><use href="#i-eye"></use></svg>Equilibrium</button>
       </div>
       <div class="chart-stage" id="chartStage" role="img" aria-label="SMC candlestick chart">
-        <div class="chart-empty">No cached candles yet. Generate the dashboard with chart data.</div>
+        <div class="chart-empty"><strong>No cached candles yet</strong><span>Generate the dashboard with chart data to draw the SMC chart.</span></div>
       </div>
       <div class="chart-legend" id="chartLegend"></div>
     </article>
@@ -1026,6 +1062,34 @@ th.numeric { text-align: right; }
     var text = String(value == null ? "" : value);
     return text.length > size ? text.slice(0, size - 3) + "..." : text;
   }
+  function plural(count, one, many) {
+    return Number(count) + " " + (Number(count) === 1 ? one : (many || one + "s"));
+  }
+  function displaySymbol(value) {
+    var text = String(value == null ? "" : value).trim();
+    if (!text) return "n/a";
+    if (text.indexOf("/") >= 0) return text.toUpperCase();
+    var upper = text.toUpperCase();
+    if (upper.indexOf(":") >= 0) upper = upper.split(":").pop();
+    upper = upper.replace(/^FRX/, "").replace(/^CRY/, "");
+    var bases = ["US30", "US500", "NAS100", "SPX500", "GER30", "UK100", "JP225", "AUS200", "HK50", "EU50", "FRA40", "BTC", "ETH", "BCH", "LTC", "XRP", "DOT", "ADA", "SOL", "DOGE", "BNB", "XAU", "XAG", "XPT", "XPD"];
+    for (var i = 0; i < bases.length; i += 1) {
+      var base = bases[i];
+      if (upper.indexOf(base) === 0 && upper.length > base.length) {
+        return base + "/" + upper.slice(base.length);
+      }
+    }
+    if (upper.length === 6) return upper.slice(0, 3) + "/" + upper.slice(3);
+    return text;
+  }
+  function barRange(bars) {
+    if (!bars || !bars.length) return "";
+    return shortTime(new Date(bars[0].time * 1000).toISOString()) + " to " +
+      shortTime(new Date(bars[bars.length - 1].time * 1000).toISOString());
+  }
+  function chartEmptyHtml(title, detail) {
+    return '<div class="chart-empty"><strong>' + esc(title) + "</strong><span>" + esc(detail) + "</span></div>";
+  }
   function sideClass(side) {
     var value = String(side || "").toUpperCase();
     if (value === "LONG" || value === "BUY") return "long";
@@ -1036,7 +1100,7 @@ th.numeric { text-align: right; }
     return { WIN: "win", LOSS: "loss", OPEN: "open", FLAT: "flat" }[String(outcome || "").toUpperCase()] || "";
   }
   function emptyState(text) {
-    return '<div class="empty">' + esc(text) + "</div>";
+    return '<div class="empty"><svg class="icon" aria-hidden="true"><use href="#i-search"></use></svg><span>' + esc(text) + "</span></div>";
   }
   function signedPercent(value, digits) {
     if (value == null || isNaN(value)) return "n/a";
@@ -1147,20 +1211,37 @@ th.numeric { text-align: right; }
       }
     });
     var segments = source.segments || [];
+    if (segments.length > 8) segments = segments.slice(-8);
     var latestEvent = null;
     segments.forEach(function (segment) {
       if (latestEvent == null || segment.endTime > latestEvent) latestEvent = segment.endTime;
     });
+    var segmentTimes = [];
+    segments.forEach(function (segment) {
+      if (segmentTimes.indexOf(segment.endTime) < 0) segmentTimes.push(segment.endTime);
+    });
+    segmentTimes.sort(function (left, right) { return left - right; });
+    var labelCutoff = segmentTimes.length > 3 ? segmentTimes[segmentTimes.length - 3] : null;
     if (layerState.structure) {
       segments.forEach(function (segment) {
         var item = copyOverlay(segment);
-        item.title = segment.label || segment.kind || "";
+        item.title = segment.title || segment.label || segment.kind || "";
         item.label = segment.kind || "BOS";
         item.emphasis = segment.endTime === latestEvent;
+        item.labelVisible = !!item.emphasis || (labelCutoff != null && segment.endTime >= labelCutoff);
         result.segments.push(item);
       });
     }
     var structureKinds = { BOS: true, CHOCH: true, CHoCH: true, SETUP: true, ZONE_TOUCH: true };
+    var structureMarkers = (source.markers || []).filter(function (marker) {
+      return structureKinds[marker.kind || ""];
+    });
+    var markerTimes = [];
+    structureMarkers.forEach(function (marker) {
+      if (marker.time != null && markerTimes.indexOf(marker.time) < 0) markerTimes.push(marker.time);
+    });
+    markerTimes.sort(function (left, right) { return left - right; });
+    var markerCutoff = markerTimes.length > 4 ? markerTimes[markerTimes.length - 4] : null;
     (source.markers || []).forEach(function (marker) {
       var kind = marker.kind || "";
       var item = copyOverlay(marker);
@@ -1171,6 +1252,18 @@ th.numeric { text-align: right; }
         if (!layerState.trade) return;
       } else if (structureKinds[kind]) {
         if (!layerState.structure) return;
+        var recent = markerCutoff == null || (item.time != null && item.time >= markerCutoff);
+        if (!recent) {
+          item.text = "";
+        } else if (kind === "BOS") {
+          item.text = "BOS";
+        } else if (kind === "CHOCH" || kind === "CHoCH") {
+          item.text = "CHoCH";
+        } else if (kind === "ZONE_TOUCH") {
+          item.text = "Touch";
+        } else if (kind === "SETUP") {
+          item.text = "SETUP";
+        }
       }
       result.markers.push(item);
     });
@@ -1223,7 +1316,7 @@ th.numeric { text-align: right; }
     var events = context.major_events || [];
     var next = context.next_major;
     byId("majorEventsHint").textContent = events.length
-      ? events.length + " this week"
+      ? plural(events.length, "event") + " this week"
       : "No cached majors";
     if (!events.length && !next) {
       byId("majorEventsBanner").innerHTML = emptyState(
@@ -1265,7 +1358,7 @@ th.numeric { text-align: right; }
   function renderCalendar() {
     var context = DATA.context || {};
     var events = context.news || [];
-    byId("calendarHint").textContent = events.length + (events.length === 1 ? " event" : " events");
+    byId("calendarHint").textContent = events.length ? plural(events.length, "event") : "No events";
     if (!events.length) {
       var note = (context.notes || [])[0] || "No cached calendar events. Run the context collector.";
       byId("calendarList").innerHTML = emptyState(note);
@@ -1311,7 +1404,7 @@ th.numeric { text-align: right; }
       return;
     }
     var coins = heatmap.coins;
-    byId("heatmapHint").textContent = coins.length + " coins, " + shortTime(heatmap.captured_at);
+    byId("heatmapHint").textContent = plural(coins.length, "coin") + ", " + shortTime(heatmap.captured_at);
     var meta = [
       '<span class="chip">Vs ' + esc(String(heatmap.vs_currency || "usd").toUpperCase()) + "</span>",
       '<span class="chip">Breadth ' + esc(signedPercent(heatmap.percent_up, 1)) + " up</span>",
@@ -1345,14 +1438,15 @@ th.numeric { text-align: right; }
   function renderHeader() {
     var meta = DATA.meta;
     var windowText = meta.data_start && meta.data_end
-      ? shortTime(meta.data_start) + " to " + shortTime(meta.data_end)
-      : "Data window not recorded";
+      ? "Session " + shortTime(meta.data_start) + " to " + shortTime(meta.data_end)
+      : "Session window not recorded";
     var lede = meta.classification || "Forward paper session from local SQLite journal and report JSON.";
     byId("lede").textContent = lede;
     byId("modeChip").innerHTML = '<svg class="icon" aria-hidden="true"><use href="#i-clock"></use></svg>' + esc(meta.mode);
+    var symbols = (meta.symbols || []).map(displaySymbol).join(", ") || "No symbols";
     var chips = [
       ['<svg class="icon" aria-hidden="true"><use href="#i-layers"></use></svg>', meta.status],
-      ['<svg class="icon" aria-hidden="true"><use href="#i-target"></use></svg>', meta.symbols.join(", ") || "No symbols"],
+      ['<svg class="icon" aria-hidden="true"><use href="#i-target"></use></svg>', symbols],
       ['<svg class="icon" aria-hidden="true"><use href="#i-clock"></use></svg>', windowText]
     ];
     var html = chips.map(function (item) {
@@ -1365,9 +1459,9 @@ th.numeric { text-align: right; }
   function renderKpis() {
     var k = DATA.kpis;
     var items = [
-      { icon: "i-wallet", label: "Net P&L", value: signedMoney(k.net_pnl), cls: tone(k.net_pnl), sub: k.wins + " wins, " + k.losses + " losses" },
-      { icon: "i-target", label: "Win rate", value: percentFromRatio(k.win_rate), cls: "neutral", sub: k.wins + " of " + k.trades + " closed" },
-      { icon: "i-list", label: "Trades", value: String(k.trades), cls: "neutral", sub: k.open_trades ? k.open_trades + " open" : "closed trades" },
+      { icon: "i-wallet", label: "Net P&L", value: signedMoney(k.net_pnl), cls: tone(k.net_pnl), sub: plural(k.wins, "win") + ", " + plural(k.losses, "loss", "losses") },
+      { icon: "i-target", label: "Win rate", value: percentFromRatio(k.win_rate), cls: "neutral", sub: plural(k.wins, "win") + " of " + plural(k.trades, "closed trade") },
+      { icon: "i-list", label: "Trades", value: String(k.trades), cls: "neutral", sub: k.open_trades ? plural(k.open_trades, "open trade") : plural(k.trades, "closed trade") },
       { icon: "i-down", label: "Max drawdown", value: percentValue(k.max_drawdown_pct), cls: "negative", sub: money(k.max_drawdown) + " amount" },
       { icon: "i-scale", label: "Profit factor", value: k.profit_factor == null ? "n/a" : number(k.profit_factor), cls: tone(k.profit_factor), sub: "gross profit / gross loss" },
       { icon: "i-r", label: "Average R", value: rValue(k.avg_r), cls: tone(k.avg_r), sub: "closed trades" }
@@ -1383,15 +1477,15 @@ th.numeric { text-align: right; }
 
   function renderTrades() {
     var rows = DATA.trades;
-    byId("tradesHint").textContent = rows.length + (rows.length === 1 ? " trade" : " trades");
+    byId("tradesHint").textContent = plural(rows.length, "trade");
     if (!rows.length) {
-      byId("tradesArea").innerHTML = emptyState("No paper trades recorded for this session.");
+      byId("tradesArea").innerHTML = emptyState("No paper trades recorded for this session yet.");
       return;
     }
     var body = rows.map(function (trade) {
       var outcome = esc(trade.outcome) + (trade.exit_reason ? " / " + esc(trade.exit_reason) : "");
       return "<tr>" +
-        '<td data-label="Symbol"><span class="sym">' + esc(trade.symbol) + "</span></td>" +
+        '<td data-label="Symbol"><span class="sym">' + esc(displaySymbol(trade.symbol)) + "</span></td>" +
         '<td data-label="Side"><span class="badge ' + sideClass(trade.side) + '">' + esc(trade.side) + "</span></td>" +
         '<td class="numeric mono" data-label="Entry">' + esc(trade.entry) + "</td>" +
         '<td class="numeric mono" data-label="SL">' + esc(trade.stop) + "</td>" +
@@ -1419,7 +1513,7 @@ th.numeric { text-align: right; }
       var title = dimension[1];
       var rows = DATA.breakdowns[key] || [];
       return '<article class="card dimension">' +
-        '<div class="dimension-head"><h3>' + esc(title) + "</h3><span>" + rows.length + (rows.length === 1 ? " group" : " groups") + "</span></div>" +
+        '<div class="dimension-head"><h3>' + esc(title) + "</h3><span>" + plural(rows.length, "group") + "</span></div>" +
         '<div class="chart-pair">' +
         '<div class="chart-block"><h4>Win rate</h4><div class="chart small" id="chart-' + key + '-win" role="img" aria-label="' + esc(title) + ' win rate"></div></div>' +
         '<div class="chart-block"><h4>Average R</h4><div class="chart small" id="chart-' + key + '-r" role="img" aria-label="' + esc(title) + ' average R"></div></div>' +
@@ -1435,7 +1529,7 @@ th.numeric { text-align: right; }
   }
 
   function emptyChart(holder, text) {
-    holder.innerHTML = '<div class="chart-empty">' + esc(text) + "</div>";
+    holder.innerHTML = chartEmptyHtml("Nothing to plot yet", text);
   }
 
   function drawBarChart(id, labels, values, type) {
@@ -1688,9 +1782,9 @@ th.numeric { text-align: right; }
 
   function renderRejected() {
     var items = DATA.rejected || [];
-    byId("rejectedHint").textContent = items.length + (items.length === 1 ? " setup" : " setups");
+    byId("rejectedHint").textContent = plural(items.length, "setup");
     if (!items.length) {
-      byId("rejectedList").innerHTML = emptyState("No rejected setups recorded for this session.");
+      byId("rejectedList").innerHTML = emptyState("No rejected setups recorded for this session yet.");
       return;
     }
     byId("rejectedList").innerHTML = items.map(function (item) {
@@ -1710,9 +1804,9 @@ th.numeric { text-align: right; }
 
   function renderMissed() {
     var items = DATA.missed || [];
-    byId("missedHint").textContent = items.length + (items.length === 1 ? " item" : " items");
+    byId("missedHint").textContent = plural(items.length, "item");
     if (!items.length) {
-      byId("missedList").innerHTML = emptyState("No missed opportunities recorded for this session.");
+      byId("missedList").innerHTML = emptyState("No missed opportunities recorded for this session yet.");
       return;
     }
     byId("missedList").innerHTML = items.map(function (item) {
@@ -1781,6 +1875,7 @@ th.numeric { text-align: right; }
     timeframe: null,
     observer: null
   };
+  var defaultVisibleBars = 180;
 
   function chartPalette() {
     return {
@@ -1865,7 +1960,7 @@ th.numeric { text-align: right; }
       '<span class="chart-scroll">' +
       symbols.map(function (symbol) {
         var active = symbol === chartState.symbol ? ' aria-pressed="true"' : ' aria-pressed="false"';
-        return '<button type="button" class="chart-button" data-chart-symbol="' + esc(symbol) + '"' + active + ">" + esc(symbol) + "</button>";
+        return '<button type="button" class="chart-button" data-chart-symbol="' + esc(symbol) + '"' + active + ">" + esc(displaySymbol(symbol)) + "</button>";
       }).join("") + "</span>";
     byId("chartTimeframes").innerHTML =
       '<span class="chart-group-label">Timeframe</span>' +
@@ -1905,7 +2000,7 @@ th.numeric { text-align: right; }
   function showChartError(symbol, timeframe, error) {
     var message = String((error && (error.message || error)) || "Unknown error");
     setChartLoading(false);
-    setChartHint("Could not load " + symbol + " " + timeframe + ": " + message, true);
+    setChartHint("Could not load " + displaySymbol(symbol) + " " + timeframe + ": " + message, true);
     byId("chartLegend").innerHTML = '<span class="chip error">Chart load failed: ' + esc(message) + "</span>";
   }
 
@@ -1929,7 +2024,7 @@ th.numeric { text-align: right; }
     var controller = typeof AbortController !== "undefined" ? new AbortController() : null;
     candleAbort = controller;
     if (showLoading) {
-      setChartHint("Loading " + symbol + " " + timeframe + "...", false);
+      setChartHint("Loading " + displaySymbol(symbol) + " " + timeframe + "...", false);
       setChartLoading(true);
     }
     var url = "/api/candles?symbol=" + encodeURIComponent(symbol) + "&tf=" + encodeURIComponent(timeframe);
@@ -1967,7 +2062,8 @@ th.numeric { text-align: right; }
     var fvgs = boxes.filter(function (box) { return box.kind === "FVG"; }).length;
     var swings = markers.filter(function (marker) { return marker.kind === "SWING"; }).length;
     var items = [
-      { label: "Bars", value: (data.bars || []).length },
+      { label: "Bars", value: plural((data.bars || []).length, "bar") },
+      { label: "Range", value: barRange(data.bars || []) || "n/a" },
       { label: "Bias", value: summary.bias || "n/a" },
       { label: (summary.timeframe || chartState.timeframe || "Trend") + " trend", value: summary.trend || "n/a" },
       { label: "Setup", value: summary.setup || "n/a" },
@@ -1982,7 +2078,9 @@ th.numeric { text-align: right; }
     }).join("") + (errors.length
       ? '<span class="chip" title="' + esc(errors.join(" | ")) + '">Offline fallback used</span>'
       : "");
-    byId("chartsHint").textContent = chartState.symbol + " " + chartState.timeframe + ", " + (data.bars || []).length + " closed bars";
+    var range = barRange(data.bars || []);
+    byId("chartsHint").textContent = displaySymbol(chartState.symbol) + " " + chartState.timeframe + ", " +
+      plural((data.bars || []).length, "bar") + (range ? ", " + range : "");
   }
 
   function drawChartOverlay() {
@@ -2046,15 +2144,15 @@ th.numeric { text-align: right; }
       var top = Math.min(y1, y2);
       var bottom = Math.max(y1, y2);
       if (bottom < 0 || top > height) return;
-      context.fillStyle = hexToRgba(box.color, box.emphasis ? 0.2 : 0.13);
+      context.fillStyle = hexToRgba(box.color, box.emphasis ? 0.12 : 0.07);
       context.fillRect(x1, top, x2 - x1, Math.max(1, bottom - top));
-      context.strokeStyle = hexToRgba(box.color, box.emphasis ? 0.95 : 0.7);
-      context.lineWidth = box.emphasis ? 1.6 : 1;
+      context.strokeStyle = hexToRgba(box.color, box.emphasis ? 0.85 : 0.5);
+      context.lineWidth = box.emphasis ? 1.2 : 0.8;
       context.strokeRect(x1 + 0.5, top + 0.5, Math.max(1, x2 - x1 - 1), Math.max(1, bottom - top - 1));
-      if (bottom - top > 14 && x2 - x1 > 44) {
+      if (box.emphasis && bottom - top > 14 && x2 - x1 > 44) {
         context.fillStyle = hexToRgba(box.color, 0.95);
-        context.font = "600 10px Inter, system-ui, sans-serif";
-        context.fillText(box.emphasis ? "OB active" : truncate(box.label, 26), x1 + 5, top + 12);
+        context.font = "600 9px Inter, system-ui, sans-serif";
+        context.fillText("OB", x1 + 5, top + 11);
       }
     });
     (overlays.segments || []).forEach(function (segment) {
@@ -2064,18 +2162,18 @@ th.numeric { text-align: right; }
       var y2 = yFor(segment.endPrice);
       if (x1 === null || x2 === null || y1 === null || y2 === null) return;
       if ((x1 < 0 && x2 < 0) || (x1 > plotWidth && x2 > plotWidth)) return;
-      context.strokeStyle = hexToRgba(segment.color, segment.emphasis ? 1 : 0.8);
-      context.lineWidth = segment.emphasis ? 2 : 1.2;
-      context.setLineDash([4, 3]);
+      context.strokeStyle = hexToRgba(segment.color, segment.emphasis ? 0.85 : 0.5);
+      context.lineWidth = segment.emphasis ? 1.4 : 0.9;
+      context.setLineDash([3, 4]);
       context.beginPath();
       context.moveTo(x1, y1);
       context.lineTo(x2, y2);
       context.stroke();
       context.setLineDash([]);
-      if (x2 - x1 > 50 && x2 > 0 && x2 < plotWidth) {
-        context.fillStyle = hexToRgba(segment.color, 0.95);
-        context.font = "600 10px Inter, system-ui, sans-serif";
-        context.fillText(segment.label, Math.min(x2 + 4, plotWidth - 74), Math.max(12, y2 - 4));
+      if (segment.labelVisible && x2 - x1 > 40 && x2 > 0 && x2 < plotWidth) {
+        context.fillStyle = hexToRgba(segment.color, 0.9);
+        context.font = "600 9px Inter, system-ui, sans-serif";
+        context.fillText(segment.label, Math.min(x2 + 4, plotWidth - 42), Math.max(11, y2 - 3));
       }
     });
   }
@@ -2090,13 +2188,16 @@ th.numeric { text-align: right; }
     destroyCandlestick();
     stage.innerHTML = "";
     if (typeof LightweightCharts === "undefined") {
-      stage.innerHTML = '<div class="chart-empty">The vendored chart library did not load.</div>';
+      stage.innerHTML = chartEmptyHtml("Chart library unavailable", "The vendored chart library did not load. Reload the page or regenerate the dashboard.");
       byId("chartLegend").innerHTML = "";
       return;
     }
     if (!data || !data.bars || !data.bars.length) {
-      stage.innerHTML = '<div class="chart-empty">No closed candles for ' + esc(chartState.symbol) + " " + esc(chartState.timeframe) + ". Regenerate with a live Deriv connection to populate the cache.</div>";
-      byId("chartsHint").textContent = chartState.symbol + " " + chartState.timeframe + ", no candles";
+      stage.innerHTML = chartEmptyHtml(
+        "No closed candles for " + displaySymbol(chartState.symbol) + " " + chartState.timeframe,
+        "Regenerate with a live Deriv connection to populate the candle cache."
+      );
+      byId("chartsHint").textContent = displaySymbol(chartState.symbol) + " " + chartState.timeframe + ", no candles";
       byId("chartLegend").innerHTML = "";
       return;
     }
@@ -2190,8 +2291,9 @@ th.numeric { text-align: right; }
       chartState.observer.observe(stage);
     }
     var bars = data.bars;
-    if (bars.length > 170) {
-      chart.timeScale().setVisibleLogicalRange({ from: bars.length - 170, to: bars.length + 4 });
+    var visibleBars = Math.min(defaultVisibleBars, bars.length);
+    if (bars.length > visibleBars) {
+      chart.timeScale().setVisibleLogicalRange({ from: bars.length - visibleBars, to: bars.length + 2 });
     } else {
       chart.timeScale().fitContent();
     }
@@ -2204,7 +2306,10 @@ th.numeric { text-align: right; }
     var stage = byId("chartStage");
     if (!payload || !payload.symbols || !payload.symbols.length) {
       destroyCandlestick();
-      stage.innerHTML = '<div class="chart-empty">No chart data was attached to this dashboard. Run the generator with a live Deriv connection to fetch candles.</div>';
+      stage.innerHTML = chartEmptyHtml(
+        "No chart data",
+        "Run the generator with a live Deriv connection to fetch candles."
+      );
       byId("chartsHint").textContent = "No candle data";
       byId("chartLegend").innerHTML = "";
       return;

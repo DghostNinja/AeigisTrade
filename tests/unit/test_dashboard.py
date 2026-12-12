@@ -322,6 +322,24 @@ def test_render_dashboard_is_deterministic_for_same_payload(tmp_path) -> None:
     assert render_dashboard(data) == render_dashboard(data)
 
 
+def test_render_dashboard_chart_polish_markers(tmp_path) -> None:
+    db, reports = _make_fixture(tmp_path)
+    data = load_dashboard_data(db, reports_dir=reports)
+    html = render_dashboard(data)
+    for marker in (
+        "defaultVisibleBars",
+        "displaySymbol",
+        "function plural(",
+        "chartEmptyHtml",
+        "labelVisible",
+        "Session ",
+        "@media (max-width: 420px)",
+    ):
+        assert marker in html
+    for char in ("\u2012", "\u2013", "\u2014", "\u2015", "\u2212"):
+        assert char not in html
+
+
 def test_missing_database_raises(tmp_path) -> None:
     with pytest.raises(FileNotFoundError):
         resolve_db_path(tmp_path / "missing.db")
