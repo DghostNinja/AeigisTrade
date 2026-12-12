@@ -94,6 +94,7 @@ def mark_to_market(
     open_trades: dict[str, list[OpenTrade]],
     last_price: dict[str, Decimal],
     execs: dict[str, ExecutionModel],
+    moment: Optional[datetime] = None,
 ) -> Decimal:
     equity = balance
     for symbol in sorted(open_trades):
@@ -103,6 +104,8 @@ def mark_to_market(
         model = execs[symbol]
         for trade in open_trades[symbol]:
             equity += unrealized(trade, price, model)
+            if moment is not None:
+                equity -= model.swap_cost(trade, moment)
     return equity
 
 
@@ -134,7 +137,9 @@ def build_risk_request(
     moment: datetime,
 ) -> RiskRequest:
     model = execs[proposal.symbol]
-    equity = mark_to_market(account.balance, open_trades, last_price, execs)
+    equity = mark_to_market(
+        account.balance, open_trades, last_price, execs, moment=moment
+    )
     equity = max(equity, Decimal("0.00000001"))
     positions: list[Position] = []
     exposure = ZERO
@@ -154,7 +159,14 @@ def build_risk_request(
             exposure += (
                 trade.volume * symbol_model.spec.contract_size * mark
             )
-    previous_volume = account.closed[-1].volume if account.closed else None
+    previous_trade = account.closed[-1] if account.closed else None
+    previous_volume = previous_trade.volume if previous_trade is not None else None
+    previous_risk = (
+        previous_trade.risk_amount if previous_trade is not None else None
+    )
+    previous_symbol = (
+        previous_trade.symbol if previous_trade is not None else None
+    )
     return RiskRequest(
         symbol=proposal.symbol,
         venue=proposal.venue,
@@ -172,6 +184,8 @@ def build_risk_request(
         peak_equity=max(account.peak_equity, equity),
         recent_outcomes=account.recent_outcomes(),
         previous_trade_volume=previous_volume,
+        previous_trade_risk=previous_risk,
+        previous_trade_symbol=previous_symbol,
         existing_exposure=exposure,
         spread=model.spread,
         commission_per_lot=model.commission_per_lot,
@@ -196,8 +210,9 @@ def close_trade(
 ) -> ClosedTrade:
     exit_commission = model.commission_per_lot * trade.volume
     gross = model.gross_pnl(trade, exit_price)
-    net = gross - trade.entry_commission - exit_commission
-    account.balance += gross - exit_commission
+    swap_cost = model.swap_cost(trade, exit_time)
+    net = gross - trade.entry_commission - exit_commission - swap_cost
+    account.balance += gross - exit_commission - swap_cost
     risk_amount = trade.risk_amount
     r_multiple = (
         float(net / risk_amount) if risk_amount > ZERO else None
@@ -233,6 +248,7 @@ def close_trade(
         spread=trade.spread,
         slippage=trade.slippage,
         spread_slippage_cost=model.spread_slippage_cost(trade, exit_price),
+        swap_cost=swap_cost,
     )
     account.closed.append(closed)
     return closed

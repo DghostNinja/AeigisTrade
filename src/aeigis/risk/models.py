@@ -57,6 +57,8 @@ class RiskRequest(_FrozenModel):
     peak_equity: Optional[Decimal] = None
     recent_outcomes: tuple[TradeOutcome, ...] = ()
     previous_trade_volume: Optional[Decimal] = None
+    previous_trade_risk: Optional[Decimal] = None
+    previous_trade_symbol: Optional[str] = None
     existing_exposure: Optional[Decimal] = None
     spread: Optional[Decimal] = None
     commission_per_lot: Optional[Decimal] = None
@@ -79,6 +81,7 @@ class RiskRequest(_FrozenModel):
         "realized_pnl_week",
         "peak_equity",
         "previous_trade_volume",
+        "previous_trade_risk",
         "existing_exposure",
         "spread",
         "commission_per_lot",
@@ -110,7 +113,7 @@ class RiskRequest(_FrozenModel):
             raise ValueError(f"price must be > 0, got {value}")
         return value
 
-    @field_validator("free_margin", "account_leverage", "existing_exposure", "spread", "commission_per_lot", "slippage_per_side")
+    @field_validator("free_margin", "account_leverage", "previous_trade_risk", "existing_exposure", "spread", "commission_per_lot", "slippage_per_side")
     @classmethod
     def _non_negative(cls, value: Optional[Decimal]) -> Optional[Decimal]:
         if value is not None and value < 0:

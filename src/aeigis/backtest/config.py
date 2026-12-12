@@ -33,6 +33,11 @@ class ExecutionConfig(BaseModel):
     slippage_per_side: Decimal = Decimal("0")
     spread_overrides: dict[str, Decimal] = Field(default_factory=dict)
     commission_overrides: dict[str, Decimal] = Field(default_factory=dict)
+    swap_long_overrides: dict[str, Decimal] = Field(default_factory=dict)
+    swap_short_overrides: dict[str, Decimal] = Field(default_factory=dict)
+    funding_rate_annual_overrides: dict[str, Decimal] = Field(default_factory=dict)
+    swap_enabled: bool = True
+    swap_rollover_hour_utc: int = 21
     reward_multiple: Decimal = Decimal("2.5")
     sl_buffer: Decimal = Decimal("0")
     tie_break: TieBreak = TieBreak.SL_FIRST
@@ -51,7 +56,14 @@ class ExecutionConfig(BaseModel):
     def _decimal(cls, value: object) -> Optional[Decimal]:
         return None if value is None else Decimal(str(value))
 
-    @field_validator("spread_overrides", "commission_overrides", mode="before")
+    @field_validator(
+        "spread_overrides",
+        "commission_overrides",
+        "swap_long_overrides",
+        "swap_short_overrides",
+        "funding_rate_annual_overrides",
+        mode="before",
+    )
     @classmethod
     def _decimal_mapping(cls, value: object) -> dict[str, Decimal]:
         return {str(key): Decimal(str(item)) for key, item in dict(value).items()}
@@ -70,6 +82,8 @@ class ExecutionConfig(BaseModel):
             raise ValueError("partial_fill_fraction must be in (0, 1]")
         if self.max_spread is not None and self.max_spread < 0:
             raise ValueError("max_spread must be >= 0")
+        if not 0 <= self.swap_rollover_hour_utc <= 23:
+            raise ValueError("swap_rollover_hour_utc must be in 0..23")
         if any(value < 0 for value in self.spread_overrides.values()):
             raise ValueError("spread overrides must be >= 0")
         if any(value < 0 for value in self.commission_overrides.values()):

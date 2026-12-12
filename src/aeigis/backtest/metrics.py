@@ -38,6 +38,9 @@ class TradeStats:
     total_costs: Decimal
     commission_costs: Decimal
     spread_slippage_costs: Decimal
+    swap_costs: Decimal
+    net_after_swap: Decimal
+    net_before_swap: Decimal
     max_drawdown: Decimal
     max_drawdown_pct: float
     recovery_factor: Optional[float]
@@ -135,6 +138,7 @@ def compute_metrics(
     total_spread_slippage = sum(
         (t.spread_slippage_cost for t in ordered), ZERO
     )
+    total_swap = sum((t.swap_cost for t in ordered), ZERO)
 
     if equity_curve is not None:
         max_dd, max_dd_pct = _drawdown_from_curve(equity_curve)
@@ -201,9 +205,12 @@ def compute_metrics(
         avg_r=avg_r,
         max_consecutive_wins=best_win,
         max_consecutive_losses=best_loss,
-        total_costs=total_commission + total_spread_slippage,
+        total_costs=total_commission + total_spread_slippage + total_swap,
         commission_costs=total_commission,
         spread_slippage_costs=total_spread_slippage,
+        swap_costs=total_swap,
+        net_after_swap=net,
+        net_before_swap=net + total_swap,
         max_drawdown=max_dd,
         max_drawdown_pct=max_dd_pct,
         recovery_factor=recovery,

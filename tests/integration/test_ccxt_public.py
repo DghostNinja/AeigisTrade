@@ -7,13 +7,36 @@ from __future__ import annotations
 
 from decimal import Decimal
 
+import ccxt
 import pytest
 
 from aeigis.adapters.ccxt import CcxtAdapter
+from aeigis.adapters.errors import DataUnavailableError
 from aeigis.contracts.enums import Timeframe
 from aeigis.data.validation import IssueStatus, validate_series
 
 pytestmark = pytest.mark.integration
+
+NETWORK_FAILURES = (
+    ConnectionError,
+    TimeoutError,
+    OSError,
+    DataUnavailableError,
+    ccxt.NetworkError,
+    ccxt.ExchangeNotAvailable,
+    ccxt.RequestTimeout,
+)
+
+
+def _call(fn, *args, **kwargs):
+    """Call a live venue method, skipping the test on network failure."""
+    try:
+        return fn(*args, **kwargs)
+    except NETWORK_FAILURES as exc:
+        pytest.skip(
+            f"live venue unavailable ({type(exc).__name__}): {exc}"
+        )
+
 
 SYMBOL = "BTC/USDT"
 TIMEFRAME = Timeframe.H1
@@ -26,7 +49,7 @@ def adapter() -> CcxtAdapter:
 
 
 def test_public_ohlcv_fetch_and_normalize(adapter):
-    candles = adapter.get_candles(SYMBOL, TIMEFRAME, count=COUNT)
+    candles = _call(adapter.get_candles, SYMBOL, TIMEFRAME, count=COUNT)
     assert 10 <= len(candles) <= COUNT
     assert all(c.symbol == SYMBOL for c in candles)
     assert all(c.venue.value == "CCXT" for c in candles)
@@ -53,7 +76,7 @@ def test_public_ohlcv_fetch_and_normalize(adapter):
 def test_public_series_passes_validation(adapter):
     from aeigis.contracts.timestamps import now_utc
 
-    candles = adapter.get_candles(SYMBOL, TIMEFRAME, count=COUNT)
+    candles = _call(adapter.get_candles, SYMBOL, TIMEFRAME, count=COUNT)
     issues = validate_series(candles, TIMEFRAME, now=now_utc())
     fails = [i for i in issues if i.status is IssueStatus.FAIL]
     # Real venue data must be gap-free/aligned over the recent window.
@@ -64,15 +87,19 @@ def test_include_forming_false_returns_only_closed(adapter):
     from aeigis.contracts.timestamps import now_utc
 
     now = now_utc()
-    candles = adapter.get_candles(
-        SYMBOL, TIMEFRAME, count=COUNT, include_forming=False
+    candles = _call(
+        adapter.get_candles,
+        SYMBOL,
+        TIMEFRAME,
+        count=COUNT,
+        include_forming=False,
     )
     assert candles
     assert all(c.is_closed and c.close_time <= now for c in candles)
 
 
 def test_public_ticker(adapter):
-    ticker = adapter.get_ticker(SYMBOL)
+    ticker = _call(adapter.get_ticker, SYMBOL)
     assert ticker.venue.value == "CCXT"
     if ticker.bid is not None and ticker.ask is not None:
         assert ticker.bid <= ticker.ask
@@ -82,7 +109,7 @@ def test_public_ticker(adapter):
 
 
 def test_symbol_spec(adapter):
-    spec = adapter.get_symbol_spec(SYMBOL)
+    spec = _call(adapter.get_symbol_spec, SYMBOL)
     assert spec.tick_size > 0
     assert spec.base_asset == "BTC"
     assert spec.quote_asset == "USDT"
@@ -95,7 +122,7 @@ def test_store_roundtrip_with_live_data(adapter, tmp_path):
     """End-to-end: fetch -> SQLite -> read back with zero loss/duplication."""
     from aeigis.data.store import MarketDataStore
 
-    candles = adapter.get_candles(SYMBOL, TIMEFRAME, count=COUNT)
+    candles = _call(adapter.get_candles, SYMBOL, TIMEFRAME, count=COUNT)
     db_path = tmp_path / "live.db"
     with MarketDataStore(str(db_path)) as store:
         store.upsert_candles(candles)
@@ -108,6 +135,6 @@ def test_store_roundtrip_with_live_data(adapter, tmp_path):
             assert restored.open == original.open
             assert restored.close == original.close
             assert restored.is_closed == original.is_closed
-        spec = adapter.get_symbol_spec(SYMBOL)
+        spec = _call(adapter.get_symbol_spec, SYMBOL)
         store.upsert_instrument(spec)
         assert store.get_instrument("CCXT", SYMBOL) is not None

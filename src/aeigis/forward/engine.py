@@ -422,6 +422,7 @@ class PaperEngine:
             self._open_by_symbol(),
             self._last_prices(),
             self.execs,
+            moment=moment,
         )
         if equity_before <= ZERO:
             self._miss(
@@ -582,6 +583,7 @@ class PaperEngine:
             self._open_by_symbol(),
             self._last_prices(),
             self.execs,
+            moment=moment,
         )
         self.account.peak_equity = max(self.account.peak_equity, equity)
         drawdown = (

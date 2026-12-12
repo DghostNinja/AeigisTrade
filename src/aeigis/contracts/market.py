@@ -29,7 +29,7 @@ class Candle(_Strict):
     """Normalized OHLCV candle.
 
     `open_time` is the candle START in UTC, aligned to the venue anchor.
-    `is_closed` is False for the live forming candle — downstream engines
+    `is_closed` is False for the live forming candle - downstream engines
     must never treat a forming candle as closed (spec §14.4).
     """
 
@@ -119,7 +119,7 @@ class Ticker(_Strict):
 
 
 class SymbolSpec(_Strict):
-    """Verified instrument specification — required before any position sizing
+    """Verified instrument specification - required before any position sizing
     (spec §2, ARCHITECTURE §4.1)."""
 
     symbol: str
@@ -136,8 +136,14 @@ class SymbolSpec(_Strict):
     leverage: Optional[Decimal] = None
     spread_typical: Optional[Decimal] = None
     commission_per_lot: Optional[Decimal] = None
+    # Per-lot overnight swap charged in account currency, per rollover. A
+    # negative value is a credit (for example a positive-carry short).
     swap_long: Optional[Decimal] = None
     swap_short: Optional[Decimal] = None
+    # Annualized funding rate for perpetuals/CFDs, as a decimal fraction (for
+    # example 0.10 for 10 percent per year). Positive funding means longs pay
+    # shorts; the execution model applies it pro rata to the holding period.
+    funding_rate_annual: Optional[Decimal] = None
     funding_interval_hours: Optional[int] = None
     is_futures: bool = False
     specs_verified_at: datetime
@@ -150,7 +156,7 @@ class SymbolSpec(_Strict):
     @field_validator(
         "contract_size", "tick_size", "tick_value", "min_volume", "max_volume",
         "volume_step", "leverage", "spread_typical", "commission_per_lot",
-        "swap_long", "swap_short",
+        mode="before",
     )
     @classmethod
     def _decimals_non_negative(cls, value: Optional[Decimal]) -> Optional[Decimal]:
@@ -160,6 +166,28 @@ class SymbolSpec(_Strict):
         if dec < 0:
             raise ValueError(f"must be >= 0, got {dec}")
         return dec
+
+    @field_validator("swap_long", "swap_short", "funding_rate_annual", mode="before")
+    @classmethod
+    def _decimals_signed(cls, value: Optional[Decimal]) -> Optional[Decimal]:
+        return None if value is None else Decimal(str(value))
+
+    @field_validator("funding_interval_hours")
+    @classmethod
+    def _funding_interval_positive(cls, value: Optional[int]) -> Optional[int]:
+        if value is not None and value <= 0:
+            raise ValueError(f"funding_interval_hours must be > 0, got {value}")
+        return value
+
+    @property
+    def swap_long_per_day(self) -> Optional[Decimal]:
+        """Per-lot overnight swap for a long position (account currency)."""
+        return self.swap_long
+
+    @property
+    def swap_short_per_day(self) -> Optional[Decimal]:
+        """Per-lot overnight swap for a short position (account currency)."""
+        return self.swap_short
 
     @model_validator(mode="after")
     def _tick_positive(self) -> "SymbolSpec":

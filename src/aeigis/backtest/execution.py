@@ -6,7 +6,7 @@ Model
 * Every market/stop/limit fill is adjusted adversarially by half the spread plus
   one slippage unit. A long pays more on entry and receives less on exit; a
   short receives less on entry and pays more on exit. Round-trip price cost is
-  therefore ``spread + 2 * slippage`` — exactly the model used by the risk
+  therefore ``spread + 2 * slippage`` - exactly the model used by the risk
   engine when it validates R:R and sizes the position.
 * Commission is charged per lot on both entry and exit.
 * Stops and targets are triggered by the raw candle high/low. A gap through the
@@ -18,7 +18,7 @@ Model
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, time, timedelta, timezone
 from decimal import Decimal, ROUND_DOWN
 from typing import Optional
 
@@ -26,8 +26,12 @@ from aeigis.backtest.config import ExecutionConfig, TieBreak
 from aeigis.backtest.models import Fill, OpenTrade
 from aeigis.contracts.enums import Side
 from aeigis.contracts.market import Candle, SymbolSpec
+from aeigis.contracts.timestamps import ensure_utc
 
 ZERO = Decimal("0")
+ONE = Decimal("1")
+DAYS_PER_YEAR = Decimal("365")
+SECONDS_PER_DAY = Decimal("86400")
 VOLUME_QUANTUM = Decimal("0.00000001")
 
 
@@ -36,6 +40,29 @@ def price_value_per_lot(spec: SymbolSpec) -> Decimal:
     if spec.tick_size > ZERO and spec.tick_value > ZERO:
         return spec.tick_value / spec.tick_size
     return spec.contract_size
+
+
+def count_swap_rollovers(
+    entry_time: datetime, exit_time: datetime, rollover_hour_utc: int
+) -> int:
+    """Number of daily swap/session boundaries crossed while a trade is open.
+
+    A trade opened and closed on the same side of a boundary incurs no swap.
+    A multi-day hold is charged once per boundary crossed, including a close
+    exactly at the boundary.
+    """
+    entry = ensure_utc(entry_time)
+    exit_ = ensure_utc(exit_time)
+    if exit_ <= entry:
+        return 0
+    boundary = datetime.combine(
+        entry.date(), time(hour=rollover_hour_utc), tzinfo=timezone.utc
+    )
+    if boundary <= entry:
+        boundary += timedelta(days=1)
+    if boundary > exit_:
+        return 0
+    return int((exit_ - boundary) // timedelta(days=1)) + 1
 
 
 def floor_volume(value: Decimal, step: Optional[Decimal]) -> Decimal:
@@ -88,6 +115,9 @@ class ExecutionModel:
                 )
             )
         )
+        override_swap_long = config.swap_long_overrides.get(spec.symbol)
+        override_swap_short = config.swap_short_overrides.get(spec.symbol)
+        override_funding = config.funding_rate_annual_overrides.get(spec.symbol)
         self.spec = spec
         self.config = config
         self.spread = Decimal(str(resolved_spread))
@@ -97,6 +127,27 @@ class ExecutionModel:
         self.price_value = price_value_per_lot(spec)
         self.volume_step = spec.volume_step
         self.min_volume = spec.min_volume
+        self.swap_enabled = config.swap_enabled
+        self.swap_rollover_hour_utc = config.swap_rollover_hour_utc
+        self.swap_long = Decimal(
+            str(override_swap_long)
+            if override_swap_long is not None
+            else (spec.swap_long if spec.swap_long is not None else ZERO)
+        )
+        self.swap_short = Decimal(
+            str(override_swap_short)
+            if override_swap_short is not None
+            else (spec.swap_short if spec.swap_short is not None else ZERO)
+        )
+        self.funding_rate_annual = Decimal(
+            str(override_funding)
+            if override_funding is not None
+            else (
+                spec.funding_rate_annual
+                if spec.funding_rate_annual is not None
+                else ZERO
+            )
+        )
 
     # -- volume ---------------------------------------------------------
     def executable_volume(self, approved_volume: Decimal) -> Decimal:
@@ -234,3 +285,45 @@ class ExecutionModel:
         """Round-trip price cost implied by the adversarial fill adjustment."""
         cost_per_unit = self.spread + self.slippage * Decimal("2")
         return cost_per_unit * trade.volume * self.price_value
+
+    def swap_cost(self, trade: OpenTrade, exit_time: datetime) -> Decimal:
+        """Deterministic swap/funding cost accrued over the holding period.
+
+        Per-lot/day swaps are charged once per daily rollover boundary crossed.
+        An annualized funding rate is applied pro rata to the exact holding
+        period on notional, with longs paying positive funding and shorts
+        receiving it. Unconfigured instruments return zero: costs are never
+        invented. A negative result is a credit, not a cost.
+        """
+        if not self.swap_enabled:
+            return ZERO
+        entry = ensure_utc(trade.entry_time)
+        exit_ = ensure_utc(exit_time)
+        if exit_ <= entry:
+            return ZERO
+
+        nights = count_swap_rollovers(
+            entry, exit_, self.swap_rollover_hour_utc
+        )
+        per_day = (
+            self.swap_long if trade.side is Side.LONG else self.swap_short
+        )
+        fixed_swap = per_day * trade.volume * Decimal(nights)
+
+        funding = ZERO
+        if self.funding_rate_annual != ZERO:
+            holding_days = Decimal(
+                str((exit_ - entry).total_seconds())
+            ) / SECONDS_PER_DAY
+            notional = (
+                trade.entry_price * trade.volume * self.spec.contract_size
+            )
+            direction = ONE if trade.side is Side.LONG else -ONE
+            funding = (
+                notional
+                * self.funding_rate_annual
+                * holding_days
+                / DAYS_PER_YEAR
+                * direction
+            )
+        return fixed_swap + funding

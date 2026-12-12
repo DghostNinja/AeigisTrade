@@ -149,7 +149,7 @@ def run_backtest(
             seen.add(key)
 
             equity_before = _mark_to_market(
-                account.balance, open_trades, last_price, execs
+                account.balance, open_trades, last_price, execs, moment=moment
             )
             if equity_before <= ZERO:
                 continue
@@ -207,7 +207,9 @@ def run_backtest(
             )
             open_trades[symbol].append(trade)
 
-        equity = _mark_to_market(account.balance, open_trades, last_price, execs)
+        equity = _mark_to_market(
+            account.balance, open_trades, last_price, execs, moment=moment
+        )
         account.peak_equity = max(account.peak_equity, equity)
         drawdown = (
             float((account.peak_equity - equity) / account.peak_equity * Decimal("100"))

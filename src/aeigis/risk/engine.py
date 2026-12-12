@@ -536,50 +536,79 @@ def evaluate(
         limit=str(cfg.max_consecutive_losses),
     )
 
-    previous_volume = request.previous_trade_volume
-    if (
-        cfg.forbid_size_increase_after_losses
-        and trailing_losses >= 1
-        and previous_volume is not None
-        and final_volume is not None
-    ):
-        size_after_loss_ok = final_volume <= previous_volume
-        size_after_loss_detail = (
-            f"new volume {final_volume} vs previous {previous_volume} after a loss"
+    def _risk_normalized_comparison() -> tuple[bool, str, object, object]:
+        """Compare monetary risk, never raw volume across instruments.
+
+        A cross-symbol volume comparison is meaningless (0.13 BTC vs 10.28
+        ETH), so the guard only blocks when the new monetary risk exceeds the
+        previous trade's monetary risk. When a previous risk is unavailable we
+        fall back to raw volume only for the same symbol; otherwise the guard
+        is not applicable because an increase cannot be proven.
+        """
+        previous_risk = request.previous_trade_risk
+        if previous_risk is not None and monetary_risk is not None:
+            return (
+                monetary_risk <= previous_risk,
+                f"new monetary risk {monetary_risk} vs previous "
+                f"{previous_risk} after a loss",
+                monetary_risk,
+                previous_risk,
+            )
+        same_symbol = request.previous_trade_symbol == request.symbol
+        if (
+            previous_risk is None
+            and same_symbol
+            and request.previous_trade_volume is not None
+            and final_volume is not None
+        ):
+            return (
+                final_volume <= request.previous_trade_volume,
+                f"new volume {final_volume} vs previous "
+                f"{request.previous_trade_volume} on the same symbol after a loss",
+                final_volume,
+                request.previous_trade_volume,
+            )
+        return (
+            True,
+            "size increase after losses does not apply",
+            monetary_risk,
+            previous_risk,
+        )
+
+    if cfg.forbid_size_increase_after_losses and trailing_losses >= 1:
+        size_after_loss_ok, size_after_loss_detail, observed_risk, limit_risk = (
+            _risk_normalized_comparison()
         )
     else:
         size_after_loss_ok = True
         size_after_loss_detail = "size increase after losses does not apply"
+        observed_risk = monetary_risk
+        limit_risk = request.previous_trade_risk
     add(
         "size_increase_after_losses",
         "No position size increase after losses",
         size_after_loss_ok,
         size_after_loss_detail,
-        observed=str(final_volume),
-        limit=str(previous_volume),
+        observed=str(observed_risk),
+        limit=str(limit_risk),
     )
 
-    if (
-        cfg.forbid_martingale
-        and trailing_losses >= 2
-        and previous_volume is not None
-        and final_volume is not None
-    ):
-        martingale_ok = final_volume <= previous_volume
-        martingale_detail = (
-            f"new volume {final_volume} vs previous {previous_volume} during a "
-            f"{trailing_losses}-loss streak"
+    if cfg.forbid_martingale and trailing_losses >= 2:
+        martingale_ok, martingale_detail, observed_risk, limit_risk = (
+            _risk_normalized_comparison()
         )
     else:
         martingale_ok = True
         martingale_detail = "martingale guard does not apply"
+        observed_risk = monetary_risk
+        limit_risk = request.previous_trade_risk
     add(
         "no_martingale",
         "No martingale-style size escalation",
         martingale_ok,
         martingale_detail,
-        observed=str(final_volume),
-        limit=str(previous_volume),
+        observed=str(observed_risk),
+        limit=str(limit_risk),
     )
 
     risk_for_limits = monetary_risk if monetary_risk is not None else ZERO

@@ -253,6 +253,9 @@ class RiskInputBuilder:
         previous_volume = (
             state.previous_trade_volume if state is not None else None
         )
+        previous_risk = (
+            state.previous_trade_risk if state is not None else None
+        )
         peak_equity = max(
             state.peak_equity if state is not None else account.equity,
             account.equity,
@@ -303,6 +306,7 @@ class RiskInputBuilder:
             peak_equity=peak_equity,
             recent_outcomes=recent_outcomes,
             previous_trade_volume=previous_volume,
+            previous_trade_risk=previous_risk,
             existing_exposure=existing_exposure,
             spread=spread,
             commission_per_lot=commission,

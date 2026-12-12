@@ -89,6 +89,7 @@ class RiskStateSnapshot(_FrozenModel):
     realized_pnl_week: Decimal = Decimal("0")
     consecutive_losses: int = 0
     previous_trade_volume: Optional[Decimal] = None
+    previous_trade_risk: Optional[Decimal] = None
     open_positions: tuple[Position, ...] = ()
     as_of: datetime
     updated_at: datetime
@@ -100,6 +101,7 @@ class RiskStateSnapshot(_FrozenModel):
         "realized_pnl_day",
         "realized_pnl_week",
         "previous_trade_volume",
+        "previous_trade_risk",
         mode="before",
     )
     @classmethod

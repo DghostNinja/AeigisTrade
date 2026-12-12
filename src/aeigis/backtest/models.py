@@ -79,6 +79,7 @@ class ClosedTrade:
     spread: Decimal
     slippage: Decimal
     spread_slippage_cost: Decimal
+    swap_cost: Decimal = Decimal("0")
 
     @property
     def is_win(self) -> bool:
@@ -87,6 +88,16 @@ class ClosedTrade:
     @property
     def is_loss(self) -> bool:
         return self.net_pnl < 0
+
+    @property
+    def net_pnl_before_swap(self) -> Decimal:
+        """Net P&L before swap/funding; net_pnl already includes swap."""
+        return self.net_pnl + self.swap_cost
+
+    @property
+    def net_after_swap(self) -> Decimal:
+        """Explicit alias for net P&L including swap/funding."""
+        return self.net_pnl
 
 
 @dataclass(frozen=True)

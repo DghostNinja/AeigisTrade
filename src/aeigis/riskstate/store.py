@@ -46,6 +46,7 @@ _STATE_FIELDS = (
     "realized_pnl_week",
     "consecutive_losses",
     "previous_trade_volume",
+    "previous_trade_risk",
     "as_of",
     "updated_at",
 )
@@ -66,6 +67,7 @@ CREATE TABLE IF NOT EXISTS risk_state (
     realized_pnl_week TEXT NOT NULL,
     consecutive_losses INTEGER NOT NULL,
     previous_trade_volume TEXT,
+    previous_trade_risk TEXT,
     as_of TEXT NOT NULL,
     updated_at TEXT NOT NULL,
     state_hash TEXT NOT NULL
@@ -210,7 +212,18 @@ class RiskStateStore:
         self._conn.execute("PRAGMA foreign_keys=ON")
         self._conn.execute("PRAGMA busy_timeout=5000")
         self._conn.executescript(_SCHEMA)
+        self._migrate_state_columns()
         self._conn.commit()
+
+    def _migrate_state_columns(self) -> None:
+        columns = {
+            row["name"]
+            for row in self._conn.execute("PRAGMA table_info(risk_state)")
+        }
+        if "previous_trade_risk" not in columns:
+            self._conn.execute(
+                "ALTER TABLE risk_state ADD COLUMN previous_trade_risk TEXT"
+            )
 
     def close(self) -> None:
         self._conn.close()
@@ -248,9 +261,9 @@ class RiskStateStore:
             INSERT INTO risk_state (
                 state_key, equity, balance, peak_equity, day_key,
                 realized_pnl_day, week_key, realized_pnl_week,
-                consecutive_losses, previous_trade_volume, as_of, updated_at,
-                state_hash
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                consecutive_losses, previous_trade_volume, previous_trade_risk,
+                as_of, updated_at, state_hash
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT (state_key) DO UPDATE SET
                 equity = excluded.equity,
                 balance = excluded.balance,
@@ -261,6 +274,7 @@ class RiskStateStore:
                 realized_pnl_week = excluded.realized_pnl_week,
                 consecutive_losses = excluded.consecutive_losses,
                 previous_trade_volume = excluded.previous_trade_volume,
+                previous_trade_risk = excluded.previous_trade_risk,
                 as_of = excluded.as_of,
                 updated_at = excluded.updated_at,
                 state_hash = excluded.state_hash
@@ -276,6 +290,7 @@ class RiskStateStore:
                 row["realized_pnl_week"],
                 row["consecutive_losses"],
                 row["previous_trade_volume"],
+                row["previous_trade_risk"],
                 row["as_of"],
                 row["updated_at"],
                 row["state_hash"],
@@ -298,6 +313,7 @@ class RiskStateStore:
             realized_pnl_week=values["realized_pnl_week"],
             consecutive_losses=int(values["consecutive_losses"]),
             previous_trade_volume=values["previous_trade_volume"],
+            previous_trade_risk=values["previous_trade_risk"],
             open_positions=tuple(self.get_open_positions(state_key)),
             as_of=values["as_of"],
             updated_at=values["updated_at"],
@@ -336,6 +352,7 @@ class RiskStateStore:
                 "realized_pnl_week": str(ZERO),
                 "consecutive_losses": 0,
                 "previous_trade_volume": None,
+                "previous_trade_risk": None,
                 "as_of": _dt(moment),
                 "updated_at": _dt(updated),
             }
@@ -383,6 +400,7 @@ class RiskStateStore:
         pnl: Decimal,
         volume: Optional[Decimal],
         closed_at: datetime,
+        risk: Optional[Decimal] = None,
         updated_at: Optional[datetime] = None,
     ) -> RiskStateSnapshot:
         """Update realized daily/weekly P&L and the consecutive-loss streak."""
@@ -402,6 +420,7 @@ class RiskStateStore:
                 "realized_pnl_week": str(ZERO),
                 "consecutive_losses": 0,
                 "previous_trade_volume": None,
+                "previous_trade_risk": None,
                 "as_of": _dt(moment),
                 "updated_at": _dt(updated),
             }
@@ -426,6 +445,7 @@ class RiskStateStore:
                 "realized_pnl_week": str(realized_week),
                 "consecutive_losses": streak,
                 "previous_trade_volume": _decimal_str(volume),
+                "previous_trade_risk": _decimal_str(risk),
                 "as_of": _dt(moment),
                 "updated_at": _dt(updated),
             }

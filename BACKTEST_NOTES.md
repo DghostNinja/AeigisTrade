@@ -1,4 +1,4 @@
-# BACKTEST_NOTES — Phase 5 weaknesses, limitations and failure cases
+# BACKTEST_NOTES - Phase 5 weaknesses, limitations and failure cases
 
 This document is deliberately pessimistic. A backtest that runs is not evidence
 of an edge. Phase 5 reuses the production SMC coordinator and risk engine, but
@@ -13,9 +13,10 @@ the *simulation environment* is still an approximation.
   the M15 order block, target = configured reward multiple of raw risk).
 - Every proposal goes through the production `aeigis.risk.engine.evaluate`.
   Execution is simulated **only** for approved decisions.
-- Spread, adverse slippage, commission, SL/TP execution, intrabar high/low
-  resolution, a configurable tie-break, gap handling, optional partial fills,
-  balance/equity/floating P&L and multi-symbol concurrency/exposure limits.
+- Spread, adverse slippage, commission, overnight swap/funding, SL/TP
+  execution, intrabar high/low resolution, a configurable tie-break, gap
+  handling, optional partial fills, balance/equity/floating P&L and
+  multi-symbol concurrency/exposure limits.
 - Chronological train/validation/test split, walk-forward windows, a
   parameter-sensitivity runner (selection on train or validation only), full
   metrics with breakdowns, a long-only buy-and-hold baseline, and deterministic
@@ -35,9 +36,12 @@ the *simulation environment* is still an approximation.
 - A gap through the stop fills at the candle open (worse than the stop). A
   favorable gap through the target receives **no gap credit** (fills at the
   target), which is conservative but still not a real limit-order simulation.
-- Commission is per-lot per side. Swap/funding, financing, borrow costs, taxes
-  and broker minimum-stop-distance rules are **not** modelled. They must be
-  added before trusting long-horizon or leveraged results.
+- Commission is per-lot per side. Swap/funding is modelled deterministically:
+  per-lot/day swaps are charged once per configured rollover boundary crossed,
+  and an optional annualized funding rate is applied pro rata to notional over
+  the holding period. Unconfigured instruments default to zero. Financing,
+  borrow costs, taxes and broker minimum-stop-distance rules are still **not**
+  modelled and must be added before trusting long-horizon or leveraged results.
 - Partial fills are simplified to a single fraction of the approved volume,
   rounded down to the volume step; the remainder is treated as cancelled. There
   is no queue position, partial re-fill, requote or latency model.
@@ -92,8 +96,9 @@ the *simulation environment* is still an approximation.
   `END_OF_DATA` exits separately when interpreting results.
 - If equity reaches zero or below, new proposals are skipped. No margin call,
   stop-out or liquidation engine is simulated.
-- Funding/swap accrual and leverage liquidation are not included, so leveraged
-  crypto/futures results are optimistic.
+- Swap/funding accrual is included when configured, and floating equity marks
+  account for it. Leverage liquidation is still not simulated, so leveraged
+  crypto/futures results remain optimistic when the venue's margin model binds.
 
 ## 6. Splits, walk-forward and parameter sensitivity
 
@@ -115,8 +120,10 @@ the *simulation environment* is still an approximation.
 
 ## 7. Metrics interpretation
 
-- `net_pnl` includes spread, slippage and commission. Gross profit/loss are
-  computed from net trade P&L, not raw price movement.
+- `net_pnl` includes spread, slippage, commission and configured swap/funding.
+  `net_after_swap` is reported explicitly, and swap/funding costs are broken out
+  separately. Gross profit/loss are computed from net trade P&L, not raw price
+  movement.
 - Win rate counts wins over **all** trades; breakeven trades are included in
   the denominator and reported separately.
 - Profit factor is `None` when there are no losing trades (infinite in theory);
@@ -131,8 +138,8 @@ the *simulation environment* is still an approximation.
   zero. Breakdown drawdowns are therefore relative, not account-level.
 - The baseline is long-only buy-and-hold using M5 closes, ignoring costs and
   risk. It is a drift reference, not a tradable benchmark.
-- Session windows are coarse fixed UTC buckets (Asia 00–08, London 08–13,
-  New York 13–21, off-hours 21–24) and ignore DST/broker conventions.
+- Session windows are coarse fixed UTC buckets (Asia 00-08, London 08-13,
+  New York 13-21, off-hours 21-24) and ignore DST/broker conventions.
 - The regime tag uses the H4 trend (up/down/ranging) at entry; it is not a
   volatility regime and does not detect regime transitions intrabar.
 
@@ -154,7 +161,7 @@ the *simulation environment* is still an approximation.
 
 ## 9. Recommended next steps before treating results as evidence
 
-1. Add swap/funding and broker minimum-stop-distance constraints.
+1. Add broker minimum-stop-distance constraints and spec-freshness checks.
 2. Add a warm-up window to split/walk-forward slices.
 3. Model latency and a small order-book/liquidity impact, at least for crypto.
 4. Add walk-forward stability statistics and multiple-testing correction.

@@ -156,6 +156,7 @@ def build_report(
         "final_balance": str(result.final_balance),
         "final_equity": str(result.final_equity),
         "costs_included": True,
+        "swap_funding_included": True,
         "sharpe_sortino_basis": "per-trade return, not annualised",
     }
     report: dict[str, Any] = {
@@ -218,7 +219,10 @@ def _metrics_table(metrics: dict[str, Any]) -> str:
         ("Net return %", _fmt(metrics.get("net_return_pct"))),
         ("Commission costs", _fmt(metrics.get("commission_costs"))),
         ("Spread + slippage costs", _fmt(metrics.get("spread_slippage_costs"))),
+        ("Swap + funding costs", _fmt(metrics.get("swap_costs"))),
         ("Total costs", _fmt(metrics.get("total_costs"))),
+        ("Net before swap", _fmt(metrics.get("net_before_swap"))),
+        ("Net after swap", _fmt(metrics.get("net_after_swap"))),
     ]
     lines = ["| Metric | Value |", "|---|---|"]
     lines.extend(f"| {name} | {value} |" for name, value in rows)
@@ -279,8 +283,9 @@ def render_markdown(report: dict[str, Any]) -> str:
     lines.append("")
     lines.append(
         "Sharpe and Sortino use per-trade returns (`net_pnl / equity_at_entry`) "
-        "and are **not annualised**. All results include spread, slippage and "
-        "commission."
+        "and are **not annualised**. All results include spread, slippage, "
+        "commission and configured swap/funding costs; net after swap equals "
+        "the headline net P&L."
     )
     lines.append("")
     lines.append("## Baseline comparison")

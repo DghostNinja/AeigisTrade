@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import timedelta
 from decimal import Decimal
 
-from aeigis.contracts.enums import Side
+from aeigis.contracts.enums import Side, Venue
 from aeigis.risk import SessionWindow, TradeOutcome, evaluate
 from tests.unit.risk_fixtures import (
     NOW,
@@ -205,6 +205,8 @@ def test_no_size_increase_after_loss() -> None:
         make_request(
             recent_outcomes=loss_outcomes(1),
             previous_trade_volume=Decimal("0.05"),
+            previous_trade_risk=Decimal("25"),
+            previous_trade_symbol="EUR/USD",
         )
     )
     assert not decision.approved
@@ -216,6 +218,8 @@ def test_size_increase_after_loss_guard_can_be_disabled() -> None:
         make_request(
             recent_outcomes=loss_outcomes(1),
             previous_trade_volume=Decimal("0.05"),
+            previous_trade_risk=Decimal("25"),
+            previous_trade_symbol="EUR/USD",
         ),
         make_config(forbid_size_increase_after_losses=False),
     )
@@ -227,11 +231,86 @@ def test_martingale_escalation_during_loss_streak_is_rejected() -> None:
         make_request(
             recent_outcomes=loss_outcomes(2),
             previous_trade_volume=Decimal("0.05"),
+            previous_trade_risk=Decimal("25"),
+            previous_trade_symbol="EUR/USD",
         ),
         make_config(forbid_size_increase_after_losses=False),
     )
     assert not decision.approved
     assert not check(decision, "no_martingale").passed
+
+
+def test_loss_size_guard_is_risk_normalized_across_instruments() -> None:
+    """A larger raw volume on a bigger instrument is allowed if risk is lower.
+
+    Regression: the guard previously compared 0.13 BTC against 10.28 ETH and
+    wrongly rejected the smaller-risk trade.
+    """
+    eth_spec = make_spec(
+        symbol="ETH/USDT",
+        venue=Venue.CCXT,
+        base_asset="ETH",
+        quote_asset="USDT",
+        contract_size=Decimal("1"),
+        tick_size=Decimal("0.01"),
+        tick_value=Decimal("0.01"),
+        currency="USDT",
+        min_volume=Decimal("0.01"),
+        max_volume=Decimal("1000"),
+        volume_step=Decimal("0.01"),
+        leverage=None,
+    )
+    decision = evaluate(
+        make_request(
+            symbol="ETH/USDT",
+            venue=Venue.CCXT,
+            spec=eth_spec,
+            entry_price=Decimal("2000"),
+            stop_loss=Decimal("1990"),
+            take_profit=Decimal("2020"),
+            recent_outcomes=loss_outcomes(1),
+            previous_trade_volume=Decimal("0.13"),
+            previous_trade_risk=Decimal("100"),
+            previous_trade_symbol="BTC/USDT",
+        )
+    )
+    guard = check(decision, "size_increase_after_losses")
+    assert guard.passed
+    assert "monetary risk" in guard.detail
+    assert decision.approved
+
+
+def test_loss_size_guard_still_blocks_a_real_risk_increase() -> None:
+    eth_spec = make_spec(
+        symbol="ETH/USDT",
+        venue=Venue.CCXT,
+        base_asset="ETH",
+        quote_asset="USDT",
+        contract_size=Decimal("1"),
+        tick_size=Decimal("0.01"),
+        tick_value=Decimal("0.01"),
+        currency="USDT",
+        min_volume=Decimal("0.01"),
+        max_volume=Decimal("1000"),
+        volume_step=Decimal("0.01"),
+        leverage=None,
+    )
+    decision = evaluate(
+        make_request(
+            symbol="ETH/USDT",
+            venue=Venue.CCXT,
+            spec=eth_spec,
+            entry_price=Decimal("2000"),
+            stop_loss=Decimal("1990"),
+            take_profit=Decimal("2020"),
+            recent_outcomes=loss_outcomes(1),
+            previous_trade_volume=Decimal("10.28"),
+            previous_trade_risk=Decimal("10"),
+            previous_trade_symbol="BTC/USDT",
+        )
+    )
+    assert not decision.approved
+    assert not check(decision, "size_increase_after_losses").passed
 
 
 def test_daily_loss_limit_rejects_exact_boundary() -> None:

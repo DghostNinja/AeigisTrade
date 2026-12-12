@@ -64,6 +64,8 @@ class RiskEvaluateInput(_Strict):
     peak_equity: Optional[Decimal] = None
     recent_outcomes: list[dict[str, Any]] = Field(default_factory=list)
     previous_trade_volume: Optional[Decimal] = None
+    previous_trade_risk: Optional[Decimal] = None
+    previous_trade_symbol: Optional[str] = None
     existing_exposure: Optional[Decimal] = None
     spread: Optional[Decimal] = None
     commission_per_lot: Optional[Decimal] = None
