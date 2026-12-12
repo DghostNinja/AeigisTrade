@@ -180,8 +180,15 @@ def make_closed_trade(
 
 
 def signal_config(**overrides):
-    from aeigis.backtest import BacktestConfig
+    from decimal import Decimal
 
-    values = {"smc": cfg()}
+    from aeigis.backtest import BacktestConfig, ExecutionConfig
+    from aeigis.risk.config import RiskConfig
+
+    values = {
+        "smc": cfg(),
+        "risk": RiskConfig(risk_per_trade_pct=Decimal("0.5")),
+        "execution": ExecutionConfig(reward_multiple=Decimal("2.5")),
+    }
     values.update(overrides)
     return BacktestConfig(**values)

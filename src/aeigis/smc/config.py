@@ -7,11 +7,42 @@ analysis can be traced back to the exact strategy definitions that produced it
 """
 from __future__ import annotations
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from aeigis.contracts.enums import Timeframe
 from aeigis.smc.enums import MitigationRule, OBDefinition
 from aeigis.smc.serialization import stable_hash
+
+TCR_TRADE_WINDOWS: tuple[str, ...] = ("08:00-10:00", "13:00-15:00")
+TCR_TIMEZONE_OFFSET_MINUTES = 60
+
+
+def _parse_window(value: str) -> tuple[int, int]:
+    text = str(value).strip()
+    parts = text.split("-")
+    if len(parts) != 2:
+        raise ValueError(f"trade window must be HH:MM-HH:MM, got {value!r}")
+    minutes: list[int] = []
+    for part in parts:
+        clock = part.strip()
+        if clock == "24:00":
+            minutes.append(24 * 60)
+            continue
+        bits = clock.split(":")
+        if len(bits) != 2:
+            raise ValueError(f"trade window must be HH:MM-HH:MM, got {value!r}")
+        try:
+            hour, minute = int(bits[0]), int(bits[1])
+        except ValueError as exc:
+            raise ValueError(
+                f"trade window must be HH:MM-HH:MM, got {value!r}"
+            ) from exc
+        if not (0 <= hour <= 23 and 0 <= minute <= 59):
+            raise ValueError(f"trade window time out of range: {value!r}")
+        minutes.append(hour * 60 + minute)
+    if minutes[0] == minutes[1]:
+        raise ValueError("trade window start and end must differ")
+    return minutes[0], minutes[1]
 
 
 class SMCConfig(BaseModel):
@@ -38,6 +69,34 @@ class SMCConfig(BaseModel):
     setup_timeframe: Timeframe = Timeframe.M15
     entry_timeframe: Timeframe = Timeframe.M5
 
+    # TCR (Trend Continuation and Reversal) gates. These are the
+    # authoritative defaults from docs/TRADER_PLAYBOOK_TCR.md.
+    require_liquidity_sweep: bool = True
+    liquidity_sweep_lookback: int = Field(default=20, ge=1)
+    require_inducement: bool = True
+    inducement_lookback: int = Field(default=20, ge=1)
+    require_fvg_in_ob: bool = True
+    require_premium_discount_entry: bool = True
+    require_trade_window: bool = True
+    trade_windows: tuple[str, ...] = TCR_TRADE_WINDOWS
+    trade_timezone_offset_minutes: int = Field(
+        default=TCR_TIMEZONE_OFFSET_MINUTES, ge=-720, le=840
+    )
+    target_r_multiple: float = Field(default=3.0, gt=0.0)
+    min_target_clearance: float = Field(default=0.5, ge=0.0)
+    ob_max_tests: int = Field(default=2, ge=0)
+    continuation_preference: bool = True
+
+    @field_validator("trade_windows")
+    @classmethod
+    def _validate_windows(cls, value: tuple[str, ...]) -> tuple[str, ...]:
+        windows = tuple(str(item).strip() for item in value)
+        if not windows or any(not item for item in windows):
+            raise ValueError("trade_windows must contain at least one window")
+        for window in windows:
+            _parse_window(window)
+        return windows
+
     @model_validator(mode="after")
     def _distinct_timeframes(self) -> "SMCConfig":
         seen = {self.bias_timeframe, self.setup_timeframe, self.entry_timeframe}
@@ -52,3 +111,53 @@ class SMCConfig(BaseModel):
     @property
     def config_hash(self) -> str:
         return stable_hash(self.model_dump(mode="json"))
+
+
+class SMCPresets:
+    """Named strategy profiles.
+
+    ``tcr`` applies every rule from ``docs/TRADER_PLAYBOOK_TCR.md``: liquidity
+    sweep, inducement/IDM, FVG inside the order block, H4 premium/discount
+    alignment, the 08:00-10:00 and 13:00-15:00 WAT entry windows, a 1:3 target,
+    next-zone clearance, a two-test order-block limit and continuation
+    preference. ``legacy`` restores the pre-TCR engine behaviour and exists so
+    older fixtures and non-TCR research remain reproducible.
+    """
+
+    @staticmethod
+    def tcr(**overrides: object) -> SMCConfig:
+        values: dict[str, object] = {
+            "require_liquidity_sweep": True,
+            "liquidity_sweep_lookback": 20,
+            "require_inducement": True,
+            "inducement_lookback": 20,
+            "require_fvg_in_ob": True,
+            "require_premium_discount_entry": True,
+            "require_trade_window": True,
+            "trade_windows": TCR_TRADE_WINDOWS,
+            "trade_timezone_offset_minutes": TCR_TIMEZONE_OFFSET_MINUTES,
+            "target_r_multiple": 3.0,
+            "min_target_clearance": 0.5,
+            "ob_max_tests": 2,
+            "continuation_preference": True,
+        }
+        values.update(overrides)
+        return SMCConfig(**values)
+
+    @staticmethod
+    def legacy(**overrides: object) -> SMCConfig:
+        values: dict[str, object] = {
+            "require_liquidity_sweep": False,
+            "require_inducement": False,
+            "require_fvg_in_ob": False,
+            "require_premium_discount_entry": False,
+            "require_trade_window": False,
+            "trade_windows": ("00:00-24:00",),
+            "trade_timezone_offset_minutes": 0,
+            "target_r_multiple": 3.0,
+            "min_target_clearance": 0.0,
+            "ob_max_tests": 2,
+            "continuation_preference": False,
+        }
+        values.update(overrides)
+        return SMCConfig(**values)

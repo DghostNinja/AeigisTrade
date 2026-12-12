@@ -270,7 +270,7 @@ def test_loss_size_guard_is_risk_normalized_across_instruments() -> None:
             take_profit=Decimal("2020"),
             recent_outcomes=loss_outcomes(1),
             previous_trade_volume=Decimal("0.13"),
-            previous_trade_risk=Decimal("100"),
+            previous_trade_risk=Decimal("200"),
             previous_trade_symbol="BTC/USDT",
         )
     )
@@ -399,4 +399,4 @@ def test_approve_decision_reports_every_computed_number() -> None:
     assert all(item.passed for item in decision.checks)
     assert decision.failed_checks == ()
     assert decision.reasons == ()
-    assert decision.limits["risk_per_trade_pct"] == "0.5"
+    assert decision.limits["risk_per_trade_pct"] == "1.5"

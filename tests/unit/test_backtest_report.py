@@ -115,4 +115,4 @@ def test_report_matches_golden_hash() -> None:
         result, dataset, code_version="0.5.0-test", git_commit="deadbeef"
     )
     digest = hashlib.sha256(report_json(report).encode("utf-8")).hexdigest()
-    assert digest == "1dc9e953c38c727c7b7de017241799ff6d0fae258e09754bfc54fdb4ce06cc86"
+    assert digest == "979509328db5d94b8d0e59347a91ab2aa98a855a85c8a1488348d06d42faa29f"

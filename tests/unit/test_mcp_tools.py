@@ -124,7 +124,7 @@ def test_backtest_run_returns_metrics_and_report() -> None:
 
     assert result["tool"] == "backtest_run"
     assert result["metrics"]["total_trades"] == 1
-    assert Decimal(result["metrics"]["net_pnl"]) == Decimal("120")
+    assert Decimal(result["metrics"]["net_pnl"]) == Decimal("144")
     assert result["report"]["metadata"]["dataset_ref"] == "test:EUR/USD"
     assert result["report"]["metadata"]["code_version"] == "0.6.0"
     assert "Aeigis Backtest Report" in result["report_markdown"]

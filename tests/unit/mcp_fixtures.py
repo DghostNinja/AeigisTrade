@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
+from decimal import Decimal
 from typing import Any, Mapping, Optional, Sequence
 
 from aeigis.contracts.enums import Timeframe
@@ -74,8 +75,8 @@ def make_tools(
 ) -> AeigisTools:
     return AeigisTools(
         adapter_factory=lambda venue: adapter,
-        smc_config=smc_config or SMCConfig(swing_lookback=1),
-        risk_config=risk_config or RiskConfig(),
+        smc_config=smc_config or SMCConfig(swing_lookback=1, require_liquidity_sweep=False, require_inducement=False, require_fvg_in_ob=False, require_premium_discount_entry=False, require_trade_window=False, min_target_clearance=0.0, continuation_preference=False),
+        risk_config=risk_config or RiskConfig(risk_per_trade_pct=Decimal("0.5")),
         kill_switch=kill_switch,
         now=lambda: now,
     )

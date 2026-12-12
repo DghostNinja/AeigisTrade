@@ -30,12 +30,14 @@ def test_cli_parses_interval_and_comma_symbols() -> None:
 
 def test_default_watchlist_has_display_names() -> None:
     items = parse_watchlist(None)
-    assert len(items) == 6
+    assert len(items) == 5
     assert tuple(item.symbol for item in items) == tuple(
         DEFAULT_WATCHLIST.split(",")
     )
     mapping = {item.symbol: item.display_name for item in items}
-    assert mapping["frxEURUSD"] == "EUR/USD"
+    assert mapping["frxEURGBP"] == "EUR/GBP"
+    assert mapping["frxGBPUSD"] == "GBP/USD"
+    assert mapping["frxUSDCAD"] == "USD/CAD"
     assert mapping["frxXAUUSD"] == "XAU/USD"
     assert mapping["cryBTCUSD"] == "BTC/USD"
 
@@ -72,9 +74,9 @@ def test_config_env_overrides_and_defaults() -> None:
 
 def test_config_has_safe_defaults() -> None:
     config = load_analyst_config({}, load_env_file=False)
-    assert config.risk_pct == Decimal("1.0")
+    assert config.risk_pct == Decimal("1.5")
     assert config.account_balance == Decimal("10000")
     assert config.alert_interval == 300
     assert config.dashboard_base == "http://127.0.0.1:8787"
     assert config.telegram_configured is False
-    assert len(config.watchlist) == 6
+    assert len(config.watchlist) == 5

@@ -54,6 +54,7 @@ def make_plan(
         display_name=item.symbol,
         chart_symbol=item.symbol,
         dashboard_base="http://127.0.0.1:8787",
+        smc_config=cfg(),
         news_events=news_events,
         news_filter_enabled=news_filter_enabled,
         spread=Decimal("0"),

@@ -72,12 +72,11 @@ ZERO = Decimal("0")
 DEFAULT_INTERVAL_SECONDS = 300
 DEFAULT_DB_PATH = "data/evidence.db"
 DEFAULT_WATCHLIST = (
-    "EUR/USD",
+    "EUR/GBP",
     "GBP/USD",
-    "USD/JPY",
-    "XAU/USD",
+    "USD/CAD",
     "BTC/USD",
-    "ETH/USD",
+    "XAU/USD",
 )
 H4_COUNT = 240
 M15_COUNT = 400
@@ -133,6 +132,7 @@ class EvidenceRecorder:
         store: Optional[EvidenceStore] = None,
         watchlist: Sequence[str] = DEFAULT_WATCHLIST,
         config: Optional[BacktestConfig] = None,
+        preset: str = "tcr",
         interval: int = DEFAULT_INTERVAL_SECONDS,
         paper_min_volume: Optional[Decimal] = DEFAULT_PAPER_MIN_VOLUME,
         h4_count: int = H4_COUNT,
@@ -151,7 +151,16 @@ class EvidenceRecorder:
         if freshness_tolerance < 0:
             raise ValueError("freshness_tolerance must be >= 0")
         self.adapter = adapter
-        self.config = config or BacktestConfig()
+        name = str(preset).strip().lower()
+        if name not in {"tcr", "legacy"}:
+            raise ValueError("preset must be tcr or legacy")
+        self.preset = name
+        if config is not None:
+            self.config = config
+        elif name == "tcr":
+            self.config = BacktestConfig.tcr()
+        else:
+            self.config = BacktestConfig()
         self.interval = int(interval)
         self.paper_min_volume = (
             None if paper_min_volume is None else Decimal(str(paper_min_volume))

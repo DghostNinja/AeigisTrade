@@ -41,6 +41,7 @@ from aeigis.backtest.proposals import TradeProposal, build_proposal
 from aeigis.contracts.market import Candle
 from aeigis.risk.engine import evaluate
 from aeigis.smc.mtf import analyze
+from aeigis.smc.tcr import within_trade_window
 from aeigis.smc.utils import closed_candles
 
 ZERO = Decimal("0")
@@ -116,6 +117,10 @@ def run_backtest(
                 continue
             if not closed_candles(item.m5, moment):
                 continue
+            if cfg.smc.require_trade_window:
+                allowed, _reason = within_trade_window(moment, cfg.smc)
+                if not allowed:
+                    continue
 
             spread_ok = (
                 True

@@ -65,6 +65,12 @@ def build_parser() -> argparse.ArgumentParser:
             "backtest experiments only; default is gate enforced)."
         ),
     )
+    parser.add_argument(
+        "--preset",
+        choices=("tcr", "legacy"),
+        default=None,
+        help="SMC strategy preset (default: tcr from the TCR playbook).",
+    )
     return parser
 
 
@@ -141,6 +147,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         config = config.with_interval(args.interval)
     if args.ignore_market_gate:
         config = config.with_market_gate_ignored(True)
+    if args.preset is not None:
+        config = config.with_preset(args.preset)
 
     notifier = _build_notifier(config, args)
     if notifier is None:

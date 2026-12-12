@@ -11,14 +11,14 @@ def test_approved_sizing_from_contract_spec() -> None:
     decision = evaluate(make_request())
     assert decision.approved
     assert decision.outcome.value == "APPROVED"
-    assert decision.final_volume == Decimal("0.1")
-    assert decision.raw_volume == Decimal("0.1")
-    assert decision.monetary_risk == Decimal("50")
-    assert decision.risk_pct_of_equity == Decimal("0.5")
+    assert decision.final_volume == Decimal("0.3")
+    assert decision.raw_volume == Decimal("0.3")
+    assert decision.monetary_risk == Decimal("150")
+    assert decision.risk_pct_of_equity == Decimal("1.5")
     assert decision.gross_rr == Decimal("2")
     assert decision.effective_rr == Decimal("2")
     assert decision.costs.total_cost == Decimal("0")
-    assert decision.exposure.proposed == Decimal("11000")
+    assert decision.exposure.proposed == Decimal("33000")
     assert decision.failed_checks == ()
 
 
@@ -32,8 +32,8 @@ def test_short_sizing_uses_same_contract_math() -> None:
         )
     )
     assert decision.approved
-    assert decision.final_volume == Decimal("0.1")
-    assert decision.monetary_risk == Decimal("50")
+    assert decision.final_volume == Decimal("0.3")
+    assert decision.monetary_risk == Decimal("150")
     assert check(decision, "stop_loss_side").passed
     assert check(decision, "take_profit_side").passed
 
@@ -46,11 +46,11 @@ def test_volume_rounds_down_to_step_never_exceeding_risk() -> None:
         )
     )
     assert decision.approved
-    assert Decimal("0.119") < decision.raw_volume < Decimal("0.12")
-    assert decision.final_volume == Decimal("0.11")
+    assert Decimal("0.35") < decision.raw_volume < Decimal("0.36")
+    assert decision.final_volume == Decimal("0.35")
     assert decision.final_volume % Decimal("0.01") == 0
-    assert decision.monetary_risk == Decimal("46.2")
-    assert decision.monetary_risk <= Decimal("50")
+    assert decision.monetary_risk == Decimal("147.0")
+    assert decision.monetary_risk <= Decimal("150")
     assert check(decision, "volume_step").passed
 
 
@@ -104,8 +104,8 @@ def test_missing_step_quantizes_down_without_exceeding_risk() -> None:
         )
     )
     assert decision.approved
-    assert decision.final_volume == Decimal("0.11904761")
-    assert decision.monetary_risk <= Decimal("50")
+    assert decision.final_volume == Decimal("0.35714285")
+    assert decision.monetary_risk <= Decimal("150")
 
 
 def test_costs_widen_effective_risk_reduce_reward_and_rr() -> None:
@@ -122,9 +122,9 @@ def test_costs_widen_effective_risk_reduce_reward_and_rr() -> None:
     assert decision.effective_rr < decision.gross_rr
     assert decision.effective_risk_price == Decimal("0.0054")
     assert decision.effective_reward_price == Decimal("0.0096")
-    assert decision.costs.spread_cost == Decimal("1.8")
-    assert decision.costs.slippage_cost == Decimal("1.8")
-    assert decision.costs.commission_cost == Decimal("0.9")
-    assert decision.costs.total_cost == Decimal("4.5")
-    assert decision.monetary_risk == Decimal("49.5")
-    assert decision.monetary_risk <= Decimal("50")
+    assert decision.costs.spread_cost == Decimal("5.4")
+    assert decision.costs.slippage_cost == Decimal("5.4")
+    assert decision.costs.commission_cost == Decimal("2.7")
+    assert decision.costs.total_cost == Decimal("13.5")
+    assert decision.monetary_risk == Decimal("148.5")
+    assert decision.monetary_risk <= Decimal("150")

@@ -98,7 +98,7 @@ class SessionWindow(BaseModel):
 class RiskConfig(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    risk_per_trade_pct: Decimal = Decimal("0.5")
+    risk_per_trade_pct: Decimal = Decimal("1.5")
     max_daily_loss_pct: Decimal = Decimal("2")
     max_weekly_loss_pct: Decimal = Decimal("5")
     max_concurrent_positions: int = Field(default=2, ge=1)

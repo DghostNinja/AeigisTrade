@@ -28,7 +28,7 @@ from aeigis.contracts.market import Candle
 from aeigis.contracts.timestamps import ensure_utc, now_utc
 from aeigis.data.freshness import candle_fresh
 from aeigis.sessions.market_hours import market_status
-from aeigis.smc.config import SMCConfig
+from aeigis.smc.config import SMCPresets, SMCConfig
 from aeigis.smc.mtf import analyze
 from aeigis.smc.utils import closed_candles
 
@@ -80,7 +80,12 @@ class AnalystMonitor:
         self.journal = journal or AnalystJournal(
             config.journal_db_path, logger=logger
         )
-        self.smc_config = smc_config or SMCConfig()
+        if smc_config is not None:
+            self.smc_config = smc_config
+        elif getattr(config, "smc_preset", "tcr") == "tcr":
+            self.smc_config = SMCPresets.tcr()
+        else:
+            self.smc_config = SMCPresets.legacy()
         self._logger = logger or logging.getLogger(__name__)
         self._now = now_fn
 
@@ -288,6 +293,7 @@ class AnalystMonitor:
             display_name=item.display_name,
             chart_symbol=item.chart_symbol,
             dashboard_base=self.config.dashboard_base,
+            smc_config=self.smc_config,
             news_events=news,
             news_filter_enabled=self.config.news_filter_enabled,
             news_window_minutes=self.config.news_window_minutes,

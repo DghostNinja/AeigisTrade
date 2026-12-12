@@ -56,6 +56,8 @@ def _apply_lifecycle(
     mitigation: list[datetime] = []
     full_time: Optional[datetime] = None
     invalid_time: Optional[datetime] = None
+    tested_count = 0
+    prev_penetrating = False
 
     for candle in closed[ob.origin_break_index + 1 :]:
         if candle.close_time > as_of:
@@ -80,6 +82,10 @@ def _apply_lifecycle(
             penetration_now = clamp(
                 (float(max(reference, ob.low)) - float(ob.low)) / depth, 0.0, 1.0
             )
+
+        if penetration_now > 0.0 and not prev_penetrating:
+            tested_count += 1
+        prev_penetrating = penetration_now > 0.0
 
         if close_beyond:
             status = OBStatus.INVALIDATED
@@ -106,6 +112,7 @@ def _apply_lifecycle(
         invalidated_time=invalid_time,
         age_bars=age_bars,
         is_stale=age_bars > config.ob_max_age_bars,
+        tested_count=tested_count,
     )
 
 
@@ -186,6 +193,7 @@ def _build_for_event(
         displacement_body=max_body,
         displacement_avg_range=avg_range,
         displacement_ratio=ratio,
+        tested_count=0,
     )
     return ob
 

@@ -16,6 +16,7 @@ from aeigis.contracts.enums import Side, Timeframe, Venue
 from aeigis.contracts.market import Candle
 from aeigis.smc.enums import Direction
 from aeigis.smc.models import AnalysisBundle
+from aeigis.smc.tcr import next_zone_clearance
 
 from aeigis.backtest.regime import tag_regime
 
@@ -71,6 +72,18 @@ def build_proposal(
         take_profit = entry - execution.reward_multiple * risk_price
 
     if risk_price <= Decimal("0"):
+        return None
+
+    clear, _blocked = next_zone_clearance(
+        direction,
+        entry,
+        stop_loss,
+        take_profit,
+        bundle.structure.swings,
+        config.smc,
+        mitigated_at=setup.bos_break_close,
+    )
+    if not clear:
         return None
 
     proposal_id = f"BT:{bundle.symbol}:{setup.setup_id}"

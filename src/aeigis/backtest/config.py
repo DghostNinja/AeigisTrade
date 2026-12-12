@@ -15,7 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 from aeigis.risk.config import RiskConfig
 from aeigis.risk.hashing import stable_hash
-from aeigis.smc.config import SMCConfig
+from aeigis.smc.config import SMCPresets, SMCConfig
 
 
 class TieBreak(str, Enum):
@@ -38,7 +38,7 @@ class ExecutionConfig(BaseModel):
     funding_rate_annual_overrides: dict[str, Decimal] = Field(default_factory=dict)
     swap_enabled: bool = True
     swap_rollover_hour_utc: int = 21
-    reward_multiple: Decimal = Decimal("2.5")
+    reward_multiple: Decimal = Decimal("3.0")
     sl_buffer: Decimal = Decimal("0")
     tie_break: TieBreak = TieBreak.SL_FIRST
     partial_fill_fraction: Optional[Decimal] = None
@@ -112,6 +112,23 @@ class BacktestConfig(BaseModel):
         if self.initial_balance <= 0:
             raise ValueError("initial_balance must be > 0")
         return self
+
+    @classmethod
+    def tcr(
+        cls,
+        *,
+        initial_balance: Decimal = Decimal("10000"),
+        **overrides: object,
+    ) -> "BacktestConfig":
+        """Backtest config using the authoritative TCR preset and 1.5% risk."""
+        values: dict[str, object] = {
+            "initial_balance": initial_balance,
+            "smc": SMCPresets.tcr(),
+            "risk": RiskConfig(risk_per_trade_pct=Decimal("1.5")),
+            "execution": ExecutionConfig(reward_multiple=Decimal("3.0")),
+        }
+        values.update(overrides)
+        return cls(**values)
 
     @property
     def smc_config_hash(self) -> str:

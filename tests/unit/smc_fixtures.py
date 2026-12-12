@@ -139,7 +139,75 @@ def m5_confirm() -> list[Candle]:
     return make_series(Timeframe.M5, M5_CONFIRM, M5_START)
 
 
+
+
+# --------------------------------------------------------------------------- #
+# TCR-compliant geometry: bullish H4 discount, M15 sweep + BOS + IDM + FVG.
+# --------------------------------------------------------------------------- #
+H4_TCR_DISCOUNT: list[Row] = [
+    ("1.1000", "1.1050", "1.0950", "1.1000"),
+    ("1.1000", "1.1100", "1.0990", "1.1080"),
+    ("1.1080", "1.1050", "1.0980", "1.1000"),
+    ("1.1000", "1.1200", "1.1100", "1.1180"),
+    ("1.1180", "1.1150", "1.1080", "1.1100"),
+    ("1.1100", "1.1280", "1.1130", "1.1260"),
+    ("1.1260", "1.1230", "1.1120", "1.1140"),
+    ("1.1140", "1.1320", "1.1128", "1.1300"),
+    ("1.1200", "1.1210", "1.1125", "1.1130"),
+]
+
+M15_TCR_BOS: list[Row] = [
+    ("1.1000", "1.1120", "1.0950", "1.1020"),
+    ("1.1020", "1.1100", "1.1000", "1.1080"),
+    ("1.1080", "1.1060", "1.0980", "1.1030"),
+    ("1.1030", "1.1200", "1.1010", "1.1180"),
+    ("1.1180", "1.1150", "1.0950", "1.1080"),
+    ("1.1080", "1.1100", "1.1000", "1.1040"),
+    ("1.1040", "1.1060", "1.0980", "1.1000"),
+    ("1.1000", "1.1040", "1.0900", "1.0990"),
+    ("1.0950", "1.1220", "1.0940", "1.1200"),
+    ("1.1120", "1.1180", "1.1060", "1.1160"),
+    ("1.1100", "1.1170", "1.1100", "1.1160"),
+    ("1.1140", "1.1260", "1.1120", "1.1260"),
+]
+
+TCR_M15_AS_OF = M15_START + Timeframe.M15.duration * 12
+TCR_M5_START = datetime(2026, 6, 1, 13, 15, tzinfo=UTC)
+TCR_M5_AS_OF = datetime(2026, 6, 1, 13, 35, tzinfo=UTC)
+
+M5_TCR_CONFIRM: list[Row] = [
+    ("1.1260", "1.1280", "1.1200", "1.1220"),
+    ("1.1220", "1.1230", "1.1080", "1.1100"),
+    ("1.1100", "1.1110", "1.1000", "1.1020"),
+    ("1.1020", "1.1080", "1.1010", "1.1070"),
+]
+
+
+def tcr_h4_discount() -> list[Candle]:
+    return make_series(Timeframe.H4, H4_TCR_DISCOUNT, H4_START)
+
+
+def tcr_m15_bos() -> list[Candle]:
+    return make_series(Timeframe.M15, M15_TCR_BOS, M15_START)
+
+
+def tcr_m5_confirm() -> list[Candle]:
+    return make_series(Timeframe.M5, M5_TCR_CONFIRM, TCR_M5_START)
+
+
 def cfg(**overrides) -> SMCConfig:
-    values = {"swing_lookback": 1}
+    """Legacy-profile config for the pre-TCR geometry fixtures."""
+    values = {
+        "swing_lookback": 1,
+        "require_liquidity_sweep": False,
+        "require_inducement": False,
+        "require_fvg_in_ob": False,
+        "require_premium_discount_entry": False,
+        "require_trade_window": False,
+        "trade_windows": ("00:00-24:00",),
+        "trade_timezone_offset_minutes": 0,
+        "min_target_clearance": 0.0,
+        "continuation_preference": False,
+    }
     values.update(overrides)
     return SMCConfig(**values)

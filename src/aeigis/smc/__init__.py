@@ -13,7 +13,7 @@ from aeigis.smc.annotations import (
     render_png,
 )
 from aeigis.smc.bias import classify_bias, compute_bias
-from aeigis.smc.config import SMCConfig
+from aeigis.smc.config import SMCPresets, SMCConfig
 from aeigis.smc.confirmation import confirm_setup
 from aeigis.smc.enums import (
     Bias,
@@ -54,6 +54,18 @@ from aeigis.smc.order_blocks import (
 )
 from aeigis.smc.serialization import canonical_json, stable_hash
 from aeigis.smc.setup import identify_setup
+from aeigis.smc.tcr import (
+    InducementInfo,
+    SweepInfo,
+    continuation_ok,
+    find_inducement,
+    find_liquidity_sweep,
+    next_zone_clearance,
+    ob_contains_fvg,
+    premium_discount_ok,
+    target_levels,
+    within_trade_window,
+)
 from aeigis.smc.structure import analyze_structure
 from aeigis.smc.swings import detect_swings
 from aeigis.smc.utils import closed_candles
@@ -80,6 +92,7 @@ __all__ = [
     "PriceMarker",
     "PriceZone",
     "SMCConfig",
+    "SMCPresets",
     "SetupCandidate",
     "StructureEvent",
     "StructureKind",
@@ -100,6 +113,16 @@ __all__ = [
     "detect_fvgs",
     "detect_swings",
     "identify_setup",
+    "InducementInfo",
+    "SweepInfo",
+    "continuation_ok",
+    "find_inducement",
+    "find_liquidity_sweep",
+    "next_zone_clearance",
+    "ob_contains_fvg",
+    "premium_discount_ok",
+    "target_levels",
+    "within_trade_window",
     "liquidity_context_from",
     "premium_discount_from_closed",
     "render_png",

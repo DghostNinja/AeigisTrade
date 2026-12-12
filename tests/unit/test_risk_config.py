@@ -14,7 +14,7 @@ UTC = timezone.utc
 
 def test_spec_defaults() -> None:
     config = RiskConfig()
-    assert config.risk_per_trade_pct == Decimal("0.5")
+    assert config.risk_per_trade_pct == Decimal("1.5")
     assert config.max_daily_loss_pct == Decimal("2")
     assert config.max_concurrent_positions == 2
     assert config.min_rr == Decimal("2")

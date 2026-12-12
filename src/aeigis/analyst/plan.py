@@ -32,6 +32,7 @@ from aeigis.risk import (
     instrument_currencies,
     news_risk,
 )
+from aeigis.smc.config import SMCConfig
 from aeigis.smc.enums import Bias, Direction
 from aeigis.smc.models import AnalysisBundle
 
@@ -270,6 +271,7 @@ def build_plan(
     chart_symbol: Optional[str] = None,
     dashboard_base: str = "",
     config: Optional[BacktestConfig] = None,
+    smc_config: Optional[SMCConfig] = None,
     news_events: Optional[Sequence[NewsEvent]] = None,
     news_filter_enabled: bool = False,
     news_window_minutes: int = 30,
@@ -316,6 +318,7 @@ def build_plan(
                 news_min_impact=news_min_impact,
             ),
             execution=execution,
+            smc=smc_config or SMCConfig(),
         )
 
     proposal: Optional[TradeProposal] = build_proposal(

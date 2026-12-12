@@ -96,6 +96,12 @@ def build_parser() -> argparse.ArgumentParser:
             "backtest experiments only; default is gate enforced)."
         ),
     )
+    parser.add_argument(
+        "--preset",
+        choices=("tcr", "legacy"),
+        default="tcr",
+        help="SMC strategy preset (default: tcr from the TCR playbook).",
+    )
     return parser
 
 
@@ -193,6 +199,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             adapter,
             store=store,
             watchlist=_watchlist(args),
+            preset=args.preset,
             interval=args.interval or DEFAULT_INTERVAL_SECONDS,
             paper_min_volume=paper_min_volume,
             ignore_market_gate=args.ignore_market_gate,

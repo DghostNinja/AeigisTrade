@@ -20,7 +20,7 @@ from aeigis.adapters.deriv import (
 )
 
 DEFAULT_WATCHLIST = (
-    "frxEURUSD,frxGBPUSD,frxUSDJPY,frxXAUUSD,cryBTCUSD,cryETHUSD"
+    "frxEURGBP,frxGBPUSD,frxUSDCAD,cryBTCUSD,frxXAUUSD"
 )
 DEFAULT_DASHBOARD_BASE = "http://127.0.0.1:8787"
 DEFAULT_STATE_DIR = "data/analyst_state"
@@ -122,7 +122,7 @@ class AnalystConfig:
     watchlist: tuple[WatchItem, ...] = field(
         default_factory=lambda: parse_watchlist(DEFAULT_WATCHLIST)
     )
-    risk_pct: Decimal = Decimal("1.0")
+    risk_pct: Decimal = Decimal("1.5")
     account_balance: Decimal = Decimal("10000")
     alert_interval: int = 300
     dashboard_base: str = DEFAULT_DASHBOARD_BASE
@@ -139,11 +139,12 @@ class AnalystConfig:
     freshness_max_age_periods: int = 3
     freshness_tolerance: float = 2.0
     ignore_market_gate: bool = False
+    smc_preset: str = "tcr"
     news_filter_enabled: bool = False
     news_window_minutes: int = 30
     news_min_impact: str = "High"
     telegram_timeout_seconds: float = 10.0
-    reward_multiple: Decimal = Decimal("2.5")
+    reward_multiple: Decimal = Decimal("3.0")
     sl_buffer: Decimal = Decimal("0")
     slippage_per_side: Decimal = Decimal("0")
 
@@ -193,6 +194,12 @@ class AnalystConfig:
     def with_market_gate_ignored(self, ignored: bool = True) -> "AnalystConfig":
         return replace(self, ignore_market_gate=bool(ignored))
 
+    def with_preset(self, preset: str) -> "AnalystConfig":
+        name = str(preset).strip().lower()
+        if name not in {"tcr", "legacy"}:
+            raise ValueError("smc preset must be tcr or legacy")
+        return replace(self, smc_preset=name)
+
 
 def load_analyst_config(
     env: Optional[Mapping[str, str]] = None,
@@ -220,7 +227,7 @@ def load_analyst_config(
         telegram_bot_token=_env(values, "TELEGRAM_BOT_TOKEN"),
         telegram_chat_id=_env(values, "TELEGRAM_CHAT_ID"),
         watchlist=watchlist,
-        risk_pct=_decimal(values, "AEIGIS_RISK_PCT", "1.0"),
+        risk_pct=_decimal(values, "AEIGIS_RISK_PCT", "1.5"),
         account_balance=_decimal(values, "AEIGIS_ACCOUNT_BALANCE", "10000"),
         alert_interval=_integer(values, "AEIGIS_ALERT_INTERVAL", 300),
         dashboard_base=_env(
@@ -249,11 +256,12 @@ def load_analyst_config(
         ignore_market_gate=_boolean(
             values, "AEIGIS_IGNORE_MARKET_GATE", False
         ),
+        smc_preset=(_env(values, "AEIGIS_SMC_PRESET", "tcr") or "tcr").lower(),
         news_filter_enabled=_boolean(values, "NEWS_FILTER_ENABLED", False),
         news_window_minutes=_integer(values, "NEWS_WINDOW_MINUTES", 30),
         news_min_impact=(_env(values, "NEWS_MIN_IMPACT", "High") or "High").title(),
         telegram_timeout_seconds=_float(values, "TELEGRAM_TIMEOUT_SECONDS", 10.0),
-        reward_multiple=_decimal(values, "AEIGIS_REWARD_MULTIPLE", "2.5"),
+        reward_multiple=_decimal(values, "AEIGIS_REWARD_MULTIPLE", "3.0"),
         sl_buffer=_decimal(values, "AEIGIS_SL_BUFFER", "0"),
         slippage_per_side=_decimal(values, "AEIGIS_SLIPPAGE_PER_SIDE", "0"),
     )

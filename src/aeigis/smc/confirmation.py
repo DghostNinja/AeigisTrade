@@ -16,6 +16,7 @@ from aeigis.smc.enums import Direction, OBStatus
 from aeigis.smc.models import Confirmation, OrderBlock, SetupCandidate
 from aeigis.smc.order_blocks import update_ob_lifecycle
 from aeigis.smc.structure import detect_structure_from_closed
+from aeigis.smc.tcr import within_trade_window
 from aeigis.smc.utils import average_range_float, closed_candles
 
 
@@ -74,6 +75,12 @@ def confirm_setup(
     window = [c for c in m5_closed if c.open_time >= setup.bos_break_time]
     zone_low = setup.ob_low
     zone_high = setup.ob_high
+    if setup.idm_level is not None:
+        # Anchor the retest to the IFC/IDM as well as the order block.
+        if setup.direction is Direction.BULLISH:
+            zone_high = max(zone_high, setup.idm_level)
+        else:
+            zone_low = min(zone_low, setup.idm_level)
     midpoint: Decimal = (zone_low + zone_high) / Decimal("2")
 
     touch: Optional[Candle] = None
@@ -103,7 +110,9 @@ def confirm_setup(
                 break
 
     if not reached_zone:
-        reasons.append("M5 price never reached the M15 order block")
+        reasons.append(
+            "M5 price never reached the M15 order block or IDM/IFC anchor"
+        )
     elif not rejection_ok:
         reasons.append(
             "M5 touched the zone but produced no rejection/reaction candle; "
@@ -130,6 +139,12 @@ def confirm_setup(
     if not volatility_ok:
         reasons.append("volatility gate failed")
 
+    window_ok, window_reason = within_trade_window(as_of, config)
+    if not window_ok:
+        reasons.append(f"outside trading window: {window_reason}")
+    elif config.require_trade_window:
+        reasons.append(window_reason)
+
     entry_confirmed = (
         reached_zone
         and rejection_ok
@@ -137,6 +152,7 @@ def confirm_setup(
         and resolved_spread_ok
         and volatility_ok
         and micro_ok
+        and window_ok
     )
 
     return Confirmation(
@@ -153,4 +169,5 @@ def confirm_setup(
         entry_confirmed=entry_confirmed,
         evaluated_at=as_of,
         reasons=tuple(reasons),
+        trade_window_ok=window_ok,
     )

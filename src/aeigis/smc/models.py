@@ -140,6 +140,7 @@ class OrderBlock:
     displacement_body: Decimal
     displacement_avg_range: Decimal
     displacement_ratio: float
+    tested_count: int = 0
 
 
 @dataclass(frozen=True)
@@ -165,6 +166,20 @@ class SetupCandidate:
     created_at: datetime
     valid_until: datetime
     valid: bool
+    liquidity_sweep: bool = False
+    swept_level: Optional[Decimal] = None
+    sweep_time: Optional[datetime] = None
+    idm_level: Optional[Decimal] = None
+    inducement_found: bool = False
+    ob_has_fvg: bool = False
+    premium_discount_ok: bool = False
+    trade_window_ok: bool = False
+    continuation_ok: bool = False
+    next_zone_clear: bool = False
+    next_zone_level: Optional[Decimal] = None
+    target_price: Optional[Decimal] = None
+    target_r_multiple: float = 3.0
+    no_trade_reason: Optional[str] = None
 
 
 @dataclass(frozen=True)
@@ -182,6 +197,7 @@ class Confirmation:
     entry_confirmed: bool
     evaluated_at: datetime
     reasons: tuple[str, ...]
+    trade_window_ok: bool = True
 
 
 @dataclass(frozen=True)
