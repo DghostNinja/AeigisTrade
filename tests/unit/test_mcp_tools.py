@@ -63,7 +63,7 @@ def test_market_data_get_rejects_invalid_arguments() -> None:
         )
     with pytest.raises(ValidationError):
         tools.market_data_get(
-            {"venue": "OANDA", "symbol": SYMBOL, "timeframe": "M3"}
+            {"venue": "OANDA", "symbol": SYMBOL, "timeframe": "M2"}
         )
 
 

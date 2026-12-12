@@ -21,10 +21,12 @@ from aeigis.data.store import MarketDataStore
 from aeigis.smc import analyze, build_annotations
 from tests.unit.smc_fixtures import (
     AS_OF,
+    M15_BOS,
     M15_START,
     SYMBOL,
     bullish_h4,
     cfg,
+    make_series,
     m15_bos,
     m5_confirm,
 )
@@ -185,7 +187,7 @@ def test_stale_chart_defaults_fall_back_to_m15() -> None:
                 "symbol": SYMBOL,
                 "side": "LONG",
                 "time": AS_OF.isoformat(),
-                "timeframe": "D1",
+                "timeframe": "M2",
             }
         ],
         config=cfg(),
@@ -218,3 +220,71 @@ def test_cached_candles_are_reused_when_deriv_is_offline(tmp_path: Path) -> None
     assert len(candles) == len(m15_bos())
     assert info["errors"]
     assert info["reused"] == 1
+
+def test_single_timeframe_overlays_are_built_for_new_ladder() -> None:
+    candles = make_series(Timeframe.M30, M15_BOS, M15_START)
+    payload = build_chart_payload(
+        {(SYMBOL, Timeframe.M30): candles},
+        symbols=[SYMBOL],
+        timeframes=[Timeframe.M30],
+        config=cfg(),
+        now=AS_OF,
+    )
+    series = payload["series"][SYMBOL]["M30"]
+    assert len(series["bars"]) == len(candles)
+    assert any(box["kind"] == "ORDER_BLOCK" for box in series["overlays"]["boxes"])
+    assert any(
+        segment["kind"] in {"BOS", "CHOCH"}
+        for segment in series["overlays"]["segments"]
+    )
+    assert any(
+        marker["kind"] == "SWING" for marker in series["overlays"]["markers"]
+    )
+    assert series["summary"]["timeframe"] == "M30"
+    assert series["summary"]["trend"] == "BULLISH"
+
+
+def test_payload_and_markup_include_full_timeframe_ladder(tmp_path: Path) -> None:
+    ladder = [
+        "M1",
+        "M3",
+        "M5",
+        "M10",
+        "M15",
+        "M30",
+        "H1",
+        "H2",
+        "H4",
+        "H8",
+        "D1",
+    ]
+    market = {
+        (SYMBOL, Timeframe.H4): bullish_h4(),
+        (SYMBOL, Timeframe.M15): m15_bos(),
+        (SYMBOL, Timeframe.M5): m5_confirm(),
+    }
+    payload = build_chart_payload(
+        market,
+        symbols=[SYMBOL],
+        trades=[],
+        config=cfg(),
+        now=AS_OF,
+    )
+    assert payload["timeframes"] == ladder
+    assert payload["strategyTimeframes"] == ["H4", "M15", "M5"]
+
+    db, reports = _make_fixture(tmp_path)
+    data = load_dashboard_data(db, reports_dir=reports)
+    data["charts"] = payload
+    html = render_dashboard(data)
+    assert "data-chart-timeframe" in html
+    assert "chart-scroll" in html
+    match = re.search(
+        r'<script id="dashboard-data" type="application/json">(.*?)</script>',
+        html,
+        re.S,
+    )
+    assert match is not None
+    embedded = json.loads(match.group(1).replace("<\\/", "</"))
+    assert embedded["charts"]["timeframes"] == ladder
+

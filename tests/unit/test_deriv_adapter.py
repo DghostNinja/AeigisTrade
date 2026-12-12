@@ -8,6 +8,7 @@ from typing import Any, Optional
 import pytest
 
 from aeigis.adapters.deriv import DerivAdapter
+from aeigis.adapters.deriv.adapter import DERIV_GRANULARITY
 from aeigis.adapters.deriv.symbols import (
     base_quote,
     from_deriv_symbol,
@@ -241,6 +242,53 @@ class TestCandles:
         )
         with pytest.raises(VenueRequestError):
             adapter.get_candles("EUR/USD", Timeframe.M15, count=1)
+
+
+class TestTimeframeLadder:
+    def test_granularity_map_covers_every_timeframe(self):
+        assert set(DERIV_GRANULARITY) == set(Timeframe)
+        for timeframe, granularity in DERIV_GRANULARITY.items():
+            assert Timeframe.from_seconds(granularity) is timeframe
+
+    @pytest.mark.parametrize(
+        "timeframe,granularity",
+        [
+            (Timeframe.M3, 180),
+            (Timeframe.M10, 600),
+            (Timeframe.M30, 1800),
+            (Timeframe.H2, 7200),
+            (Timeframe.H8, 28800),
+        ],
+    )
+    def test_new_timeframes_send_deriv_granularity(
+        self, timeframe: Timeframe, granularity: int
+    ):
+        now = now_utc()
+        step = timeframe.seconds
+        current_open = int(now.timestamp()) // step * step
+        payload = {
+            "candles": [
+                {
+                    "epoch": current_open - step,
+                    "open": 1.1,
+                    "high": 1.2,
+                    "low": 1.0,
+                    "close": 1.15,
+                },
+                {
+                    "epoch": current_open,
+                    "open": 1.15,
+                    "high": 1.25,
+                    "low": 1.05,
+                    "close": 1.2,
+                },
+            ]
+        }
+        adapter, _, transport = make_adapter({"candles": payload})
+        candles = adapter.get_candles("EUR/USD", timeframe, count=2)
+        assert len(candles) == 2
+        assert candles[0].timeframe is timeframe
+        assert transport.calls[0]["payload"]["granularity"] == granularity
 
 
 class TestTicker:

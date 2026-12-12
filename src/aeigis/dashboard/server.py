@@ -32,6 +32,7 @@ from aeigis.contracts.timestamps import ensure_utc, now_utc
 from aeigis.dashboard.charts import (
     CHART_TIMEFRAMES,
     DEFAULT_CHART_SYMBOLS,
+    STRATEGY_TIMEFRAMES,
     build_chart_payload,
     default_cache_path,
     layer_config,
@@ -345,13 +346,23 @@ class DashboardServer:
         )
         return payload
 
-    def _candles_for_symbol(self, symbol: str) -> dict[str, Any]:
+    @staticmethod
+    def _needed_timeframes(timeframe: Timeframe) -> tuple[Timeframe, ...]:
+        """Strategy timeframes need the full H4/M15/M5 bundle; others do not."""
+        if timeframe in STRATEGY_TIMEFRAMES:
+            return STRATEGY_TIMEFRAMES
+        return (timeframe,)
+
+    def _candles_for_symbol(
+        self, symbol: str, timeframe: Timeframe
+    ) -> dict[str, Any]:
         cache_path = self.chart_cache or default_cache_path(self.db_path)
+        needed = self._needed_timeframes(timeframe)
         with self._chart_lock:
             market, cache_info = load_market_candles(
                 cache_path,
                 symbols=[symbol],
-                timeframes=self.timeframes,
+                timeframes=needed,
                 adapter=self.adapter,
                 fetch=self.fetch_charts,
                 now=self._moment(),
@@ -360,7 +371,7 @@ class DashboardServer:
             return build_chart_payload(
                 market,
                 symbols=[symbol],
-                timeframes=self.timeframes,
+                timeframes=[timeframe],
                 trades=trades,
                 cache_info=cache_info,
                 now=self._moment(),
@@ -372,24 +383,26 @@ class DashboardServer:
         chosen_symbol = symbol or (self.symbols[0] if self.symbols else "")
         if not chosen_symbol:
             raise ValueError("no chart symbols are configured")
-        tf = (timeframe or Timeframe.M15.value).upper()
-        allowed = {item.value for item in self.timeframes}
-        if tf not in allowed:
+        raw = (timeframe or Timeframe.M15.value).upper()
+        try:
+            tf = Timeframe(raw)
+        except ValueError as exc:
+            allowed = sorted(item.value for item in Timeframe)
             raise ValueError(
-                f"unsupported timeframe {tf}; choose one of {sorted(allowed)}"
-            )
+                f"unsupported timeframe {raw}; choose one of {allowed}"
+            ) from exc
         info = self.cache.resolve(
-            f"candles:{chosen_symbol}",
-            lambda: self._candles_for_symbol(chosen_symbol),
+            f"candles:{chosen_symbol}:{tf.value}",
+            lambda: self._candles_for_symbol(chosen_symbol, tf),
         )
         payload = info["value"]
         if chosen_symbol not in (payload.get("series") or {}):
             raise ValueError(f"no series available for {chosen_symbol}")
-        series = payload["series"][chosen_symbol].get(tf) or {}
+        series = payload["series"][chosen_symbol].get(tf.value) or {}
         now = payload.get("generated_at") or self._moment().isoformat()
         return {
             "symbol": chosen_symbol,
-            "timeframe": tf,
+            "timeframe": tf.value,
             "generated_at": now,
             "bars": series.get("bars") or [],
             "overlays": series.get("overlays") or {},

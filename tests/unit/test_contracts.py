@@ -140,8 +140,43 @@ class TestTimeframe:
         with pytest.raises(ValueError, match="unsupported"):
             Timeframe.from_seconds(77)
 
-    def test_values_match_oanda_granularities(self):
-        assert [tf.value for tf in Timeframe] == ["M1", "M5", "M15", "H1", "H4", "D1"]
+    def test_values_match_full_timeframe_ladder(self):
+        assert [tf.value for tf in Timeframe] == [
+            "M1",
+            "M3",
+            "M5",
+            "M10",
+            "M15",
+            "M30",
+            "H1",
+            "H2",
+            "H4",
+            "H8",
+            "D1",
+        ]
+
+    def test_seconds_roundtrip_for_every_ladder_step(self):
+        expected = {
+            "M1": 60,
+            "M3": 180,
+            "M5": 300,
+            "M10": 600,
+            "M15": 900,
+            "M30": 1800,
+            "H1": 3600,
+            "H2": 7200,
+            "H4": 14400,
+            "H8": 28800,
+            "D1": 86400,
+        }
+        for tf in Timeframe:
+            assert tf.seconds == expected[tf.value]
+            assert Timeframe.from_seconds(tf.seconds) is tf
+
+    def test_pandas_offset_roundtrip(self):
+        for tf in Timeframe:
+            assert tf.pandas_freq == tf.pandas_offset
+            assert Timeframe.from_pandas_offset(tf.pandas_offset) is tf
 
 
 class TestTimestampParsing:

@@ -38,27 +38,39 @@ top-coin crypto heatmap with a breadth read.
 ## Live candlestick charts
 
 The generator fetches closed candles from the Deriv market-data adapter for
-`EUR/USD`, `BTC/USD` and `ETH/USD` at three timeframes:
+`EUR/USD`, `BTC/USD` and `ETH/USD` across the full technical-analysis ladder:
 
 | Timeframe | Requested bars |
 |---|---|
-| H4 | 300 |
-| M15 | 500 |
+| M1 | 700 |
+| M3 | 700 |
 | M5 | 700 |
+| M10 | 650 |
+| M15 | 500 |
+| M30 | 500 |
+| H1 | 450 |
+| H2 | 350 |
+| H4 | 300 |
+| H8 | 300 |
+| D1 | 300 |
 
-Candles are cached in a separate SQLite database using the production
-`MarketDataStore` schema. The default cache is `aeigis_chart_cache.db` beside
-`--db`. A series is refreshed from Deriv only when stale, and a failed fetch
-falls back to cached bars so the dashboard still renders offline.
+Deriv accepts every granularity in this ladder (60 to 86400 seconds). Candles
+are cached per symbol and timeframe in a separate SQLite database using the
+production `MarketDataStore` schema. The default cache is
+`aeigis_chart_cache.db` beside `--db`. A series is refreshed from Deriv only
+when stale, and a failed fetch falls back to cached bars so the dashboard still
+renders offline.
 
-The production SMC multi-timeframe analysis runs over the fetched candles and
-its own output is drawn on the chart:
+The production SMC multi-timeframe analysis still runs for the strategy
+timeframes H4/M15/M5 and keeps its existing setup overlay. Every timeframe,
+including the new ladder steps, also gets its own single-timeframe structure
+computed from that timeframe's closed candles with the same SMC engine:
 
 - order block zones as shaded rectangles, colored by mitigation state,
 - BOS/CHoCH events as labelled trend lines,
-- fair value gaps as shaded bands,
-- swing points as markers,
-- the H4 equilibrium price line,
+- fair value gaps as shaded bands (off by default),
+- swing points as markers (on by default for non-strategy timeframes),
+- the H4 equilibrium price line on the strategy H4 chart,
 - the latest journal trade entry, stop and target as price lines plus an entry
   marker.
 
@@ -111,10 +123,12 @@ local cache only.
 
 The page has a sticky sidebar nav with active section highlighting. Every major
 section is collapsible through its chevron button, and open or closed state is
-stored in `localStorage` under `aeigis-panels`. The chart layer control has an
-eye or eye-off button for Order Blocks, BOS/CHoCH, FVG, Swing points, Trade
-levels and Equilibrium. Layer state is stored under `aeigis-chart-layers`.
-Clean defaults show trade levels, the newest order block, BOS/CHoCH and
-Equilibrium. FVG, swing labels and older order blocks stay hidden until the
-user turns them on. Filtering happens in the browser, so toggling a layer does
-not refetch or rebuild the chart data.
+stored in `localStorage` under `aeigis-panels`. Timeframe tabs show the full
+ladder and scroll horizontally on narrow screens; switching a tab fetches that
+timeframe's candles on demand. The chart layer control has an eye or eye-off
+button for Order Blocks, BOS/CHoCH, FVG, Swing points, Trade levels and
+Equilibrium. Layer state is stored under `aeigis-chart-layers`. Clean defaults
+show trade levels, BOS/CHoCH and the newest order block; non-strategy
+timeframes also show swing points by default. FVG and older order blocks stay
+hidden until the user turns them on. Filtering happens in the browser, so
+toggling a layer does not refetch or rebuild the chart data.

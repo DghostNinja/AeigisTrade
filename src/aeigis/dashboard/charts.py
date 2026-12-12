@@ -30,17 +30,42 @@ from aeigis.smc import (
     analyze,
     analyze_structure,
     build_annotations,
+    build_order_blocks,
+    detect_fvgs,
 )
 
+# Full technical-analysis ladder shown by the dashboard, fastest to slowest.
 CHART_TIMEFRAMES: tuple[Timeframe, ...] = (
+    Timeframe.M1,
+    Timeframe.M3,
+    Timeframe.M5,
+    Timeframe.M10,
+    Timeframe.M15,
+    Timeframe.M30,
+    Timeframe.H1,
+    Timeframe.H2,
+    Timeframe.H4,
+    Timeframe.H8,
+    Timeframe.D1,
+)
+# The production strategy stays on its existing H4/M15/M5 multi-timeframe path.
+STRATEGY_TIMEFRAMES: tuple[Timeframe, ...] = (
     Timeframe.H4,
     Timeframe.M15,
     Timeframe.M5,
 )
 CHART_BAR_COUNTS: dict[Timeframe, int] = {
-    Timeframe.H4: 300,
-    Timeframe.M15: 500,
+    Timeframe.M1: 700,
+    Timeframe.M3: 700,
     Timeframe.M5: 700,
+    Timeframe.M10: 650,
+    Timeframe.M15: 500,
+    Timeframe.M30: 500,
+    Timeframe.H1: 450,
+    Timeframe.H2: 350,
+    Timeframe.H4: 300,
+    Timeframe.H8: 300,
+    Timeframe.D1: 300,
 }
 DEFAULT_CHART_SYMBOLS: tuple[str, ...] = ("EUR/USD", "BTC/USD", "ETH/USD")
 STALE_PERIODS = 2
@@ -561,6 +586,7 @@ def _series_summary(bundle: Optional[AnalysisBundle]) -> dict[str, Any]:
     setup = bundle.setup
     return {
         "asOf": _epoch(bundle.as_of),
+        "timeframe": bundle.structure.timeframe.value,
         "bias": bundle.bias.bias.value,
         "trend": bundle.structure.trend.value,
         "setup": (
@@ -575,6 +601,81 @@ def _series_summary(bundle: Optional[AnalysisBundle]) -> dict[str, Any]:
     }
 
 
+def single_timeframe_overlays(
+    candles: Sequence[Candle],
+    config: SMCConfig,
+    as_of: datetime,
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Compute swings, BOS/CHoCH, order blocks and FVGs on one timeframe."""
+    overlays = _empty_overlays()
+    summary: dict[str, Any] = {"timeframe": "", "trend": "RANGING"}
+    if not candles:
+        return overlays, summary
+    try:
+        structure = analyze_structure(candles, config, as_of)
+    except ValueError:
+        return overlays, summary
+    try:
+        blocks = build_order_blocks(candles, structure, config, as_of)
+    except ValueError:
+        blocks = ()
+    try:
+        gaps = detect_fvgs(candles, config, as_of)
+    except ValueError:
+        gaps = ()
+
+    boxes: list[dict[str, Any]] = []
+    for block in blocks:
+        base = _direction_color(block.direction)
+        color = _OB_STATUS_COLORS.get(block.status) or base
+        boxes.append(
+            {
+                "kind": "ORDER_BLOCK",
+                "label": _clean(
+                    f"OB {block.direction.value} {block.status.value}"
+                ),
+                "startTime": _epoch(block.formed_time),
+                "endTime": _epoch(as_of),
+                "low": float(block.low),
+                "high": float(block.high),
+                "color": color,
+                "status": block.status.value,
+            }
+        )
+    for gap in gaps:
+        if gap.filled:
+            continue
+        boxes.append(
+            {
+                "kind": "FVG",
+                "label": _clean(f"FVG {gap.direction.value}"),
+                "startTime": _epoch(gap.formed_time),
+                "endTime": _epoch(as_of),
+                "low": float(gap.lower),
+                "high": float(gap.upper),
+                "color": _direction_color(gap.direction),
+                "status": "OPEN",
+            }
+        )
+
+    overlays = _merge_overlays(
+        structure_overlays(structure),
+        {"boxes": boxes, "segments": [], "markers": [], "priceLines": []},
+    )
+    summary = {
+        "asOf": _epoch(as_of),
+        "timeframe": structure.timeframe.value,
+        "bias": "n/a",
+        "trend": structure.trend.value,
+        "setup": "NONE",
+        "setupValid": False,
+        "orderBlocks": len(blocks),
+        "fvgs": sum(1 for gap in gaps if not gap.filled),
+        "events": len(structure.events),
+    }
+    return overlays, summary
+
+
 def build_chart_series(
     symbol: str,
     timeframe: Timeframe,
@@ -583,15 +684,21 @@ def build_chart_series(
     bundle: Optional[AnalysisBundle] = None,
     m5_structure: Optional[StructureResult] = None,
     trade: Optional[dict[str, Any]] = None,
+    config: Optional[SMCConfig] = None,
 ) -> dict[str, Any]:
     """Build one symbol/timeframe chart payload with candles and overlays."""
     bars = build_chart_bars(candles)
+    cfg = config or SMCConfig()
     overlays = _empty_overlays()
+    summary = _series_summary(bundle)
+    strategy_overlay = False
     if timeframe is Timeframe.H4 and bundle is not None:
         overlays = _merge_overlays(structure_overlays(bundle.bias.structure))
         overlays["priceLines"].append(_equilibrium_line(bundle))
+        strategy_overlay = True
     elif timeframe is Timeframe.M15 and bundle is not None:
         overlays = overlays_from_bundle(bundle)
+        strategy_overlay = True
     elif timeframe is Timeframe.M5 and m5_structure is not None:
         overlays = structure_overlays(m5_structure)
         if bundle is not None and bundle.confirmation is not None:
@@ -610,14 +717,24 @@ def build_chart_series(
                     }
                 )
                 overlays["markers"] = _sorted_markers(overlays["markers"])
+        strategy_overlay = True
+
+    if not strategy_overlay and candles:
+        as_of = max(candle.close_time for candle in candles)
+        single_overlays, summary = single_timeframe_overlays(
+            candles, cfg, as_of
+        )
+        overlays = single_overlays
 
     overlays = _merge_overlays(overlays, trade_overlays(trade, bars))
+    if not summary:
+        summary = {"timeframe": timeframe.value}
     return {
         "symbol": symbol,
         "timeframe": timeframe.value,
         "bars": bars,
         "overlays": overlays,
-        "summary": _series_summary(bundle),
+        "summary": summary,
     }
 
 
@@ -668,6 +785,7 @@ def build_chart_payload(
                 bundle=bundle,
                 m5_structure=m5_structure,
                 trade=latest.get(symbol),
+                config=cfg,
             )
         series[symbol] = per_timeframe
 
@@ -676,6 +794,9 @@ def build_chart_payload(
         "default": _select_default(trade_list, symbols, timeframes),
         "symbols": list(symbols),
         "timeframes": [timeframe.value for timeframe in timeframes],
+        "strategyTimeframes": [
+            timeframe.value for timeframe in STRATEGY_TIMEFRAMES
+        ],
         "barCounts": {
             timeframe.value: CHART_BAR_COUNTS.get(timeframe, 0)
             for timeframe in timeframes

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import re
 import threading
 import urllib.request
 from datetime import datetime, timezone
@@ -14,8 +15,11 @@ from aeigis.dashboard import DEFAULT_LAYER_STATE
 from aeigis.dashboard.server import DashboardServer, TTLCache
 from aeigis.data.store import MarketDataStore
 from tests.unit.smc_fixtures import (
+    H4_BULLISH,
+    M15_START,
     SYMBOL,
     bullish_h4,
+    make_series,
     m15_bos,
     m5_confirm,
 )
@@ -225,6 +229,55 @@ def test_candles_endpoint_rejects_unknown_timeframes(tmp_path: Path) -> None:
         fetch_charts=False,
         now=lambda: NOW,
     )
-    status, _, body = server.route("/api/candles", {"tf": ["D1"]})
+    status, _, body = server.route("/api/candles", {"tf": ["M2"]})
     assert status == 400
     assert "unsupported timeframe" in json.loads(body)["error"]
+
+def test_page_and_candles_endpoint_support_full_timeframe_ladder(
+    tmp_path: Path,
+) -> None:
+    db, reports = _make_fixture(tmp_path)
+    cache = tmp_path / "charts.db"
+    store = MarketDataStore(str(cache))
+    store.upsert_candles(
+        candle.model_copy(update={"venue": Venue.DERIV})
+        for candle in make_series(Timeframe.M30, H4_BULLISH, M15_START)
+    )
+    store.close()
+    server = DashboardServer(
+        db,
+        reports_dir=reports,
+        chart_cache=cache,
+        fetch_charts=False,
+        symbols=(SYMBOL,),
+        now=lambda: NOW,
+    )
+    try:
+        html = server.render_page()
+        match = re.search(
+            r'<script id="dashboard-data" type="application/json">(.*?)</script>',
+            html,
+            re.S,
+        )
+        assert match is not None
+        embedded = json.loads(match.group(1).replace("<\\/", "</"))
+        assert embedded["charts"]["timeframes"] == [
+            timeframe.value for timeframe in Timeframe
+        ]
+        assert embedded["charts"]["strategyTimeframes"] == ["H4", "M15", "M5"]
+
+        status, _, body = server.route(
+            "/api/candles", {"symbol": [SYMBOL], "tf": ["M30"]}
+        )
+        assert status == 200
+        payload = json.loads(body)
+        assert payload["timeframe"] == "M30"
+        assert payload["bars"]
+        assert payload["overlays"]["boxes"]
+        assert {
+            box["kind"] for box in payload["overlays"]["boxes"]
+        } & {"ORDER_BLOCK", "FVG"}
+        assert payload["summary"]["timeframe"] == "M30"
+    finally:
+        server.shutdown()
+

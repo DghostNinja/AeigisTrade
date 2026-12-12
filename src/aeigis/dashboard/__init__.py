@@ -9,6 +9,7 @@ from aeigis.dashboard.charts import (
     CHART_LAYERS,
     CHART_TIMEFRAMES,
     DEFAULT_CHART_SYMBOLS,
+    STRATEGY_TIMEFRAMES,
     DEFAULT_LAYER_STATE,
     build_chart_bars,
     build_chart_payload,
@@ -19,6 +20,7 @@ from aeigis.dashboard.charts import (
     load_market_candles,
     overlays_from_annotations,
     overlays_from_bundle,
+    single_timeframe_overlays,
 )
 from aeigis.dashboard.data import (
     compute_breakdowns,
@@ -34,6 +36,7 @@ __all__ = [
     "CHART_LAYERS",
     "CHART_TIMEFRAMES",
     "DEFAULT_CHART_SYMBOLS",
+    "STRATEGY_TIMEFRAMES",
     "DEFAULT_LAYER_STATE",
     "build_chart_bars",
     "build_chart_payload",
@@ -50,5 +53,6 @@ __all__ = [
     "overlays_from_bundle",
     "render_dashboard",
     "resolve_db_path",
+    "single_timeframe_overlays",
     "select_report",
 ]

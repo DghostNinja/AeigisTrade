@@ -42,14 +42,22 @@ from aeigis.contracts.enums import Side, Timeframe, Venue
 from aeigis.contracts.market import Candle, SymbolSpec, Ticker
 from aeigis.contracts.timestamps import now_utc
 
-_TIMEFRAME_GRANULARITY: dict[Timeframe, int] = {
+# Deriv accepts this full candle granularity ladder (verified against the
+# public ticks_history endpoint). Values are seconds per bar.
+DERIV_GRANULARITY: dict[Timeframe, int] = {
     Timeframe.M1: 60,
+    Timeframe.M3: 180,
     Timeframe.M5: 300,
+    Timeframe.M10: 600,
     Timeframe.M15: 900,
+    Timeframe.M30: 1800,
     Timeframe.H1: 3600,
+    Timeframe.H2: 7200,
     Timeframe.H4: 14400,
+    Timeframe.H8: 28800,
     Timeframe.D1: 86400,
 }
+_TIMEFRAME_GRANULARITY = DERIV_GRANULARITY
 
 _LONG_CONTRACTS = frozenset(
     {

@@ -298,7 +298,14 @@ h1 {
   gap: 10px;
   margin-bottom: 12px;
 }
-.chart-group { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.chart-group { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; min-width: 0; }
+.chart-scroll {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  min-width: 0;
+}
 .chart-group-label {
   color: var(--faint);
   font-size: 0.68rem;
@@ -645,6 +652,16 @@ th.numeric { text-align: right; }
   .heatmap-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 }
 @media (max-width: 760px) {
+  .chart-toolbar { flex-direction: column; align-items: stretch; }
+  .chart-group { width: 100%; }
+  .chart-scroll {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding-bottom: 3px;
+    scrollbar-width: thin;
+    -webkit-overflow-scrolling: touch;
+  }
+  .chart-scroll .chart-button { flex: none; }
   .table-wrap { padding: 0; overflow: visible; border: 0; background: none; box-shadow: none; }
   table { display: block; min-width: 0; }
   thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
@@ -912,7 +929,9 @@ th.numeric { text-align: right; }
     ["trade", "Trade levels"],
     ["equilibrium", "Equilibrium"]
   ];
-  var layerState = loadLayerState();
+  var strategyTimeframes = (DATA.charts && DATA.charts.strategyTimeframes) || ["H4", "M15", "M5"];
+  var layerStored = readStored("aeigis-chart-layers", {}) || {};
+  var layerState = loadLayerState((DATA.charts && DATA.charts.default && DATA.charts.default.timeframe) || "M15");
 
   function byId(id) { return document.getElementById(id); }
   function esc(value) {
@@ -1035,13 +1054,26 @@ th.numeric { text-align: right; }
   function writeStored(key, value) {
     try { localStorage.setItem(key, JSON.stringify(value)); } catch (error) {}
   }
-  function loadLayerState() {
-    var stored = readStored("aeigis-chart-layers", {}) || {};
+  function timeframeLayerDefaults(timeframe) {
+    var defaults = {};
+    Object.keys(layerDefaults).forEach(function (key) {
+      defaults[key] = layerDefaults[key];
+    });
+    if (strategyTimeframes.indexOf(timeframe) < 0) defaults.swings = true;
+    return defaults;
+  }
+  function loadLayerState(timeframe) {
+    var stored = layerStored || {};
+    var defaults = timeframeLayerDefaults(timeframe || "M15");
     var state = {};
     layerLabels.forEach(function (item) {
-      state[item[0]] = stored[item[0]] == null ? layerDefaults[item[0]] : !!stored[item[0]];
+      state[item[0]] = stored[item[0]] == null ? defaults[item[0]] : !!stored[item[0]];
     });
     return state;
+  }
+  function setLayerTimeframe(timeframe) {
+    layerState = loadLayerState(timeframe);
+    renderLayerControls();
   }
   function copyOverlay(item) {
     var copy = {};
@@ -1136,7 +1168,8 @@ th.numeric { text-align: right; }
       var key = button.getAttribute("data-layer");
       if (!(key in layerState)) return;
       layerState[key] = !layerState[key];
-      writeStored("aeigis-chart-layers", layerState);
+      layerStored[key] = layerState[key];
+      writeStored("aeigis-chart-layers", layerStored);
       renderLayerControls();
       if (DATA.charts) renderCandlestick(DATA.charts);
     });
@@ -1763,16 +1796,18 @@ th.numeric { text-align: right; }
     var timeframes = payload.timeframes || [];
     byId("chartSymbols").innerHTML =
       '<span class="chart-group-label">Symbol</span>' +
+      '<span class="chart-scroll">' +
       symbols.map(function (symbol) {
         var active = symbol === chartState.symbol ? ' aria-pressed="true"' : ' aria-pressed="false"';
         return '<button type="button" class="chart-button" data-chart-symbol="' + esc(symbol) + '"' + active + ">" + esc(symbol) + "</button>";
-      }).join("");
+      }).join("") + "</span>";
     byId("chartTimeframes").innerHTML =
       '<span class="chart-group-label">Timeframe</span>' +
+      '<span class="chart-scroll">' +
       timeframes.map(function (timeframe) {
         var active = timeframe === chartState.timeframe ? ' aria-pressed="true"' : ' aria-pressed="false"';
         return '<button type="button" class="chart-button" data-chart-timeframe="' + esc(timeframe) + '"' + active + ">" + esc(timeframe) + "</button>";
-      }).join("");
+      }).join("") + "</span>";
   }
 
   function seriesHasBars(payload, symbol, timeframe) {
@@ -1812,7 +1847,7 @@ th.numeric { text-align: right; }
     var items = [
       { label: "Bars", value: (data.bars || []).length },
       { label: "Bias", value: summary.bias || "n/a" },
-      { label: "M15 trend", value: summary.trend || "n/a" },
+      { label: (summary.timeframe || chartState.timeframe || "Trend") + " trend", value: summary.trend || "n/a" },
       { label: "Setup", value: summary.setup || "n/a" },
       { label: "Order blocks", value: orderBlocks },
       { label: "Open FVG", value: fvgs },
@@ -1925,6 +1960,7 @@ th.numeric { text-align: right; }
 
   function renderCandlestick(payload) {
     var data = chartSeries(payload, chartState.symbol, chartState.timeframe);
+    setLayerTimeframe(chartState.timeframe);
     var stage = byId("chartStage");
     destroyCandlestick();
     stage.innerHTML = "";
