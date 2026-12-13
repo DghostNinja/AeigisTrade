@@ -152,13 +152,27 @@ class EvidenceRecorder:
             raise ValueError("freshness_tolerance must be >= 0")
         self.adapter = adapter
         name = str(preset).strip().lower()
-        if name not in {"tcr", "legacy"}:
-            raise ValueError("preset must be tcr or legacy")
+        allowed = {"tcr", "tcr_tuned", "baseline", "legacy"}
+        if name not in allowed:
+            raise ValueError(f"preset must be one of {sorted(allowed)}")
         self.preset = name
         if config is not None:
             self.config = config
         elif name == "tcr":
             self.config = BacktestConfig.tcr()
+        elif name in {"tcr_tuned", "baseline"}:
+            from aeigis.risk.config import RiskConfig
+            from aeigis.smc.config import SMCPresets
+
+            smc = SMCPresets.tcr_tuned() if name == "tcr_tuned" else SMCPresets.baseline()
+            self.config = BacktestConfig.tcr(
+                smc=smc,
+                risk=RiskConfig(
+                    risk_per_trade_pct=Decimal("1.5"),
+                    max_total_exposure_pct=Decimal("5000"),
+                    max_daily_loss_pct=Decimal("5"),
+                ),
+            )
         else:
             self.config = BacktestConfig()
         self.interval = int(interval)

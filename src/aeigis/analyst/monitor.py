@@ -85,7 +85,9 @@ class AnalystMonitor:
         elif getattr(config, "smc_preset", "tcr") == "tcr":
             self.smc_config = SMCPresets.tcr()
         else:
-            self.smc_config = SMCPresets.legacy()
+            _name = str(getattr(config, "smc_preset", "tcr")).strip().lower()
+            _builder = getattr(SMCPresets, _name, None)
+            self.smc_config = _builder() if callable(_builder) else SMCPresets.legacy()
         self._logger = logger or logging.getLogger(__name__)
         self._now = now_fn
 

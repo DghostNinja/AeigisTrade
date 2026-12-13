@@ -196,8 +196,9 @@ class AnalystConfig:
 
     def with_preset(self, preset: str) -> "AnalystConfig":
         name = str(preset).strip().lower()
-        if name not in {"tcr", "legacy"}:
-            raise ValueError("smc preset must be tcr or legacy")
+        allowed = {"tcr", "tcr_tuned", "baseline", "legacy"}
+        if name not in allowed:
+            raise ValueError(f"smc preset must be one of {sorted(allowed)}")
         return replace(self, smc_preset=name)
 
 
