@@ -292,7 +292,8 @@ def test_generate_dashboard_writes_valid_self_contained_html(tmp_path) -> None:
     text = path.read_text(encoding="utf-8")
     assert text.startswith("<!doctype html>")
     assert 'id="dashboard-data"' in text
-    assert "cdn.jsdelivr.net/npm/chart.js" in text
+    assert 'id="chartjs-vendored"' in text
+    assert "cdn.jsdelivr.net" not in text
     assert "fallbackEquity" in text
     assert "fallbackBars" in text
     assert "\u2013" not in text

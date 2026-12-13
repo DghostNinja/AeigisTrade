@@ -1131,7 +1131,7 @@ th.numeric { text-align: right; }
 <noscript><div class="wrap noscript">This dashboard needs JavaScript to show the journal data and charts.</div></noscript>
 <script id="dashboard-data" type="application/json">__DATA_JSON__</script>
 <script id="lightweight-charts-vendored">__LWC_JS__</script>
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+<script id="chartjs-vendored">__CHARTJS_JS__</script>
 <script>
 (function () {
   "use strict";
@@ -3000,6 +3000,8 @@ th.numeric { text-align: right; }
 _ASSET_DIR = Path(__file__).resolve().parent / "assets"
 _LWC_ASSET = _ASSET_DIR / "lightweight-charts.standalone.production.js"
 _LWC_CACHE: str | None = None
+_CHARTJS_ASSET = _ASSET_DIR / "chart.umd.min.js"
+_CHARTJS_CACHE: str | None = None
 
 
 def _lightweight_charts_js() -> str:
@@ -3007,6 +3009,19 @@ def _lightweight_charts_js() -> str:
     if _LWC_CACHE is None:
         _LWC_CACHE = _LWC_ASSET.read_text(encoding="utf-8")
     return _LWC_CACHE
+
+
+def _chartjs_js() -> str:
+    """Vendored Chart.js.
+
+    Inlined rather than loaded from a CDN: the dashboard must render on a plain
+    phone connection, and one blocked third party request used to leave every
+    Chart.js panel empty.
+    """
+    global _CHARTJS_CACHE
+    if _CHARTJS_CACHE is None:
+        _CHARTJS_CACHE = _CHARTJS_ASSET.read_text(encoding="utf-8")
+    return _CHARTJS_CACHE
 
 
 def render_dashboard(data: dict[str, Any]) -> str:
@@ -3020,6 +3035,7 @@ def render_dashboard(data: dict[str, Any]) -> str:
     return (
         _HTML.replace("__DATA_JSON__", payload)
         .replace("__LWC_JS__", _lightweight_charts_js())
+        .replace("__CHARTJS_JS__", _chartjs_js())
     )
 
 

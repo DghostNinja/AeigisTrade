@@ -14,6 +14,7 @@ process and are never written into the HTML or JSON payloads.
 """
 from __future__ import annotations
 
+import gzip
 import json
 import threading
 import time
@@ -657,13 +658,28 @@ class DashboardServer:
                     body = outer._json(
                         {"error": f"{exc.__class__.__name__}: {exc}"}
                     )
+                accepts_gzip = "gzip" in (
+                    self.headers.get("Accept-Encoding") or ""
+                ).lower()
+                payload = body
+                encoded = False
+                if accepts_gzip and len(body) > 1024:
+                    # The dashboard page inlines two chart libraries, so gzip
+                    # cuts roughly 700 KB to well under 200 KB. On a slow phone
+                    # tunnel that is the difference between painting and seeming
+                    # blank for half a minute.
+                    payload = gzip.compress(body, 6)
+                    encoded = True
                 self.send_response(status)
                 self.send_header("Content-Type", content_type)
-                self.send_header("Content-Length", str(len(body)))
+                self.send_header("Content-Length", str(len(payload)))
                 self.send_header("Cache-Control", "no-store")
                 self.send_header("X-Content-Type-Options", "nosniff")
+                if encoded:
+                    self.send_header("Content-Encoding", "gzip")
+                    self.send_header("Vary", "Accept-Encoding")
                 self.end_headers()
-                self.wfile.write(body)
+                self.wfile.write(payload)
 
             def do_HEAD(self) -> None:  # noqa: N802 - stdlib method name
                 parsed = urllib.parse.urlparse(self.path)
