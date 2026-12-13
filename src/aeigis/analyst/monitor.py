@@ -36,6 +36,9 @@ from aeigis.smc.utils import closed_candles
 H4_COUNT = 240
 M15_COUNT = 400
 M5_COUNT = 600
+#: How long a symbol and direction stay locked after an alert is delivered. One
+#: structural move re-detected on adjacent bars must not produce three plans.
+IDEA_COOLDOWN_SECONDS = 4 * 60 * 60
 _STRATEGY_TIMEFRAMES = (Timeframe.H4, Timeframe.M15, Timeframe.M5)
 
 
@@ -350,6 +353,22 @@ class AnalystMonitor:
             )
 
         message = format_plan_message(plan)
+        # One idea at a time per symbol and direction. A new structural setup id
+        # can appear on adjacent bars for the same move; alerting each one would
+        # hand the user the same trade three times and triple the real risk.
+        idea_key = f"idea|{item.symbol}|{plan.side.value}"
+        if not self.dedupe.should_alert(
+            idea_key,
+            now=now,
+            valid_until=None,
+            cooldown_seconds=IDEA_COOLDOWN_SECONDS,
+        ):
+            return MonitorResult(
+                symbol=item.symbol,
+                status="DUPLICATE",
+                detail="same symbol and direction already sent recently",
+                plan=plan,
+            )
         delivery = self.notifier.send(message)
         if not delivery.delivered:
             return MonitorResult(
@@ -360,6 +379,7 @@ class AnalystMonitor:
             )
 
         self.dedupe.mark_sent(key, now=now, valid_until=setup.valid_until)
+        self.dedupe.mark_sent(idea_key, now=now, valid_until=None)
         self.journal.record_plan(plan)
         self._logger.info(
             "analyst alert delivered for %s %s (%s)",

@@ -358,3 +358,37 @@ storage, the risk gate and the rendered dashboard panels.
 **Test results:** full suite **784 passed, 9 skipped** (ccxt and network opt-ins).
 New `tests/unit/test_preset_alignment.py` pins the preset mapping, the analyst's
 use of it, the reward override and the recorder's acceptance of the new names.
+
+---
+
+## Entry guards: no dead-on-arrival stops, no stacked duplicates
+
+### Found in the 30 day replay, then fixed — DONE
+
+A 30 day replay of the `tradeable` preset (2026-11-13 to 2026-12-13, 61 trades,
+win 21.3 percent, PF 0.69, net -832.93, max drawdown 17.7 percent, worst streak
+14 losses) exposed two mechanical defects, not a strategy problem:
+
+1. **Zero-distance stops, 12 of 61 trades (20 percent).** Structure stop landed at
+   or inside the entry, so the trade opened already stopped (`entry == exit`,
+   reason SL, R -0.00). Unexecutable plan, and it inflated the sample by a fifth.
+2. **One idea stacked up to 3 times.** 17 clusters of same symbol, same direction,
+   entries 20 to 60 minutes apart, because every M5 re-detection produced a new
+   `setup_id` and `max_concurrent_positions=3` allowed it. One idea therefore
+   carried about 3 percent risk instead of the 1 to 1.5 percent rule.
+
+**Fixes:**
+- `risk/engine.py`: new `stop_distance` check requiring at least `MIN_STOP_TICKS`
+  (10) ticks between entry and stop. A degenerate structure stop is rejected
+  instead of opened. Module constant, so `config_hash` and the golden fixtures
+  keep their shape (the risk golden fixture was regenerated for the added check).
+- `backtest/engine.py`: one position per symbol, enforced before a proposal is
+  even evaluated. No second entry while a position on that symbol is open.
+- `analyst/monitor.py`: `IDEA_COOLDOWN_SECONDS` (4 hours). After an alert is
+  delivered for a symbol and direction, a re-detected setup on the same symbol
+  and side is suppressed, so the phone cannot receive the same idea three times.
+
+**Test results:** full suite **790 passed, 9 skipped**. New
+`tests/unit/test_entry_guards.py` pins the stop distance rejection, the
+one-position-per-symbol property across a winning and a losing run, and that no
+opened trade carries a zero-distance stop.

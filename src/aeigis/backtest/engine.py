@@ -183,6 +183,15 @@ def run_backtest(
                 if not allowed:
                     continue
 
+            # One idea, one position: never stack a second entry on a symbol
+            # while an existing position there is still open. Without this the
+            # engine re-detects the same structural break on adjacent M5 closes
+            # (a new setup id each time) and opens up to
+            # ``max_concurrent_positions`` copies of one trade, multiplying risk
+            # far past the per-trade budget.
+            if open_trades[symbol]:
+                continue
+
             spread_ok = (
                 True
                 if cfg.execution.max_spread is None

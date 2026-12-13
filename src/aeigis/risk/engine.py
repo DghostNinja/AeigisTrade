@@ -26,6 +26,11 @@ from aeigis.risk.models import (
 
 ZERO = Decimal("0")
 ONE = Decimal("1")
+#: Minimum stop distance in ticks. A structure stop that lands at or inside the
+#: entry produces an unexecutable plan, so it is rejected rather than opened.
+#: Kept as a module constant so ``config_hash`` (and the golden fixtures) stay
+#: stable.
+MIN_STOP_TICKS = Decimal("10")
 HUNDRED = Decimal("100")
 VOLUME_QUANTUM = Decimal("0.00000001")
 
@@ -204,6 +209,32 @@ def evaluate(
         sl_side_ok = stop_loss > entry
         sl_side_detail = f"SHORT stop {stop_loss} must be above entry {entry}"
     add("stop_loss_side", "Stop loss is on the correct side", sl_side_ok, sl_side_detail)
+
+    # A stop at or inside the entry is not a trade: it is dead on arrival and the
+    # plan cannot be executed. Require a real distance of at least
+    # ``MIN_STOP_TICKS`` ticks so a degenerate structure stop is rejected instead
+    # of being opened and instantly stopped out at break even.
+    if stop_loss is None:
+        stop_distance_ok = False
+        stop_distance_detail = "stop loss is missing"
+        stop_distance_observed = None
+    else:
+        minimum_stop = MIN_STOP_TICKS * request.spec.tick_size
+        distance = abs(entry - stop_loss)
+        stop_distance_ok = distance >= minimum_stop
+        stop_distance_detail = (
+            f"stop distance {distance} must be at least {minimum_stop} "
+            f"({MIN_STOP_TICKS} ticks)"
+        )
+        stop_distance_observed = str(distance)
+    add(
+        "stop_distance",
+        "Stop is far enough from entry",
+        stop_distance_ok,
+        stop_distance_detail,
+        observed=stop_distance_observed,
+        limit=f"{MIN_STOP_TICKS} ticks",
+    )
 
     tp_present = take_profit is not None
     add(
