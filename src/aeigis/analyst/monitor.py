@@ -21,14 +21,15 @@ from aeigis.analyst.dedupe import DedupeStore, setup_key
 from aeigis.analyst.format import format_plan_message
 from aeigis.analyst.journal import AnalystJournal
 from aeigis.analyst.notify import Notifier
-from aeigis.analyst.plan import TradePlan, build_plan
+from aeigis.analyst.plan import TradePlan, analyst_risk_config, build_plan
+from aeigis.backtest.config import BacktestConfig
 from aeigis.context.service import news_events_for_risk
 from aeigis.contracts.enums import Timeframe
 from aeigis.contracts.market import Candle
 from aeigis.contracts.timestamps import ensure_utc, now_utc
 from aeigis.data.freshness import candle_fresh
 from aeigis.sessions.market_hours import market_status
-from aeigis.smc.config import SMCPresets, SMCConfig
+from aeigis.smc.config import SMCConfig
 from aeigis.smc.mtf import analyze
 from aeigis.smc.utils import closed_candles
 
@@ -82,14 +83,52 @@ class AnalystMonitor:
         )
         if smc_config is not None:
             self.smc_config = smc_config
-        elif getattr(config, "smc_preset", "tcr") == "tcr":
-            self.smc_config = SMCPresets.tcr()
+            self.preset_config = BacktestConfig(
+                initial_balance=config.account_balance, smc=smc_config
+            )
         else:
-            _name = str(getattr(config, "smc_preset", "tcr")).strip().lower()
-            _builder = getattr(SMCPresets, _name, None)
-            self.smc_config = _builder() if callable(_builder) else SMCPresets.legacy()
+            preset_name = str(
+                getattr(config, "smc_preset", "tradeable")
+            ).strip().lower()
+            self.preset_config = BacktestConfig.for_preset(
+                preset_name, initial_balance=config.account_balance
+            )
+            self.smc_config = self.preset_config.smc
         self._logger = logger or logging.getLogger(__name__)
         self._now = now_fn
+
+    # ------------------------------------------------------------------ config
+    def _plan_config(self) -> BacktestConfig:
+        """Preset config tuned with the analyst's own risk, news and costs.
+
+        Entries and exits come from the same preset the backtest measured, so a
+        phone plan cannot silently use different stop/target rules. Risk percent,
+        the news gate and slippage stay under analyst control.
+        """
+        execution = self.preset_config.execution.model_copy(
+            update={
+                "slippage_per_side": self.config.slippage_per_side,
+                "sl_buffer": self.config.sl_buffer,
+            }
+        )
+        if self.config.reward_multiple is not None:
+            execution = execution.model_copy(
+                update={
+                    "reward_multiple": Decimal(str(self.config.reward_multiple))
+                }
+            )
+        return self.preset_config.model_copy(
+            update={
+                "initial_balance": self.config.account_balance,
+                "risk": analyst_risk_config(
+                    risk_pct=self.config.risk_pct,
+                    news_filter_enabled=self.config.news_filter_enabled,
+                    news_window_minutes=self.config.news_window_minutes,
+                    news_min_impact=self.config.news_min_impact,
+                ),
+                "execution": execution,
+            }
+        )
 
     # ------------------------------------------------------------------ public
     def run_once(
@@ -295,15 +334,12 @@ class AnalystMonitor:
             display_name=item.display_name,
             chart_symbol=item.chart_symbol,
             dashboard_base=self.config.dashboard_base,
-            smc_config=self.smc_config,
+            config=self._plan_config(),
             news_events=news,
             news_filter_enabled=self.config.news_filter_enabled,
             news_window_minutes=self.config.news_window_minutes,
             news_min_impact=self.config.news_min_impact,
             spread=spread,
-            slippage_per_side=self.config.slippage_per_side,
-            reward_multiple=self.config.reward_multiple,
-            sl_buffer=self.config.sl_buffer,
             venue=spec.venue,
         )
         if plan is None:

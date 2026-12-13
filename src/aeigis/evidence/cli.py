@@ -9,6 +9,7 @@ import sys
 from decimal import Decimal
 from typing import Optional, Sequence
 
+from aeigis.backtest.config import PRESET_NAMES
 from aeigis.contracts.enums import Venue
 from aeigis.evidence.recorder import (
     DEFAULT_DB_PATH,
@@ -98,9 +99,12 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--preset",
-        choices=("tcr", "tcr_tuned", "baseline", "legacy"),
-        default="tcr",
-        help="SMC strategy preset (default: tcr from the TCR playbook).",
+        choices=PRESET_NAMES,
+        default="tradeable",
+        help=(
+            "Strategy preset (default: tradeable, the config measured on 180 "
+            "days). Live evidence and live alerts use the same preset."
+        ),
     )
     return parser
 

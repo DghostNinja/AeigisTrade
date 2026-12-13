@@ -18,6 +18,7 @@ from aeigis.adapters.deriv import (
     DEFAULT_REST_URL,
     from_deriv_symbol,
 )
+from aeigis.backtest.config import PRESET_NAMES
 
 DEFAULT_WATCHLIST = (
     "frxEURGBP,frxGBPUSD,frxUSDCAD,cryBTCUSD,frxXAUUSD"
@@ -61,6 +62,17 @@ def _decimal(env: Mapping[str, str], name: str, default: str) -> Decimal:
     raw = _env(env, name, default) or default
     try:
         return Decimal(str(raw))
+    except (InvalidOperation, ValueError) as exc:
+        raise ValueError(f"{name} must be a decimal number, got {raw!r}") from exc
+
+
+def _optional_decimal(env: Mapping[str, str], name: str) -> Optional[Decimal]:
+    """Env decimal that stays ``None`` when unset, so preset defaults win."""
+    raw = _env(env, name)
+    if raw is None or not str(raw).strip():
+        return None
+    try:
+        return Decimal(str(raw).strip())
     except (InvalidOperation, ValueError) as exc:
         raise ValueError(f"{name} must be a decimal number, got {raw!r}") from exc
 
@@ -139,12 +151,12 @@ class AnalystConfig:
     freshness_max_age_periods: int = 3
     freshness_tolerance: float = 2.0
     ignore_market_gate: bool = False
-    smc_preset: str = "tcr"
+    smc_preset: str = "tradeable"
     news_filter_enabled: bool = False
     news_window_minutes: int = 30
     news_min_impact: str = "High"
     telegram_timeout_seconds: float = 10.0
-    reward_multiple: Decimal = Decimal("3.0")
+    reward_multiple: Optional[Decimal] = None
     sl_buffer: Decimal = Decimal("0")
     slippage_per_side: Decimal = Decimal("0")
 
@@ -196,9 +208,11 @@ class AnalystConfig:
 
     def with_preset(self, preset: str) -> "AnalystConfig":
         name = str(preset).strip().lower()
-        allowed = {"tcr", "tcr_tuned", "baseline", "legacy"}
+        allowed = set(PRESET_NAMES)
         if name not in allowed:
-            raise ValueError(f"smc preset must be one of {sorted(allowed)}")
+            raise ValueError(
+                f"smc preset must be one of {sorted(allowed)}"
+            )
         return replace(self, smc_preset=name)
 
 
@@ -257,12 +271,12 @@ def load_analyst_config(
         ignore_market_gate=_boolean(
             values, "AEIGIS_IGNORE_MARKET_GATE", False
         ),
-        smc_preset=(_env(values, "AEIGIS_SMC_PRESET", "tcr") or "tcr").lower(),
+        smc_preset=(_env(values, "AEIGIS_SMC_PRESET", "tradeable") or "tradeable").lower(),
         news_filter_enabled=_boolean(values, "NEWS_FILTER_ENABLED", False),
         news_window_minutes=_integer(values, "NEWS_WINDOW_MINUTES", 30),
         news_min_impact=(_env(values, "NEWS_MIN_IMPACT", "High") or "High").title(),
         telegram_timeout_seconds=_float(values, "TELEGRAM_TIMEOUT_SECONDS", 10.0),
-        reward_multiple=_decimal(values, "AEIGIS_REWARD_MULTIPLE", "3.0"),
+        reward_multiple=_optional_decimal(values, "AEIGIS_REWARD_MULTIPLE"),
         sl_buffer=_decimal(values, "AEIGIS_SL_BUFFER", "0"),
         slippage_per_side=_decimal(values, "AEIGIS_SLIPPAGE_PER_SIDE", "0"),
     )

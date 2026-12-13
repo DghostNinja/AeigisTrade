@@ -17,6 +17,17 @@ from aeigis.risk.config import RiskConfig
 from aeigis.risk.hashing import stable_hash
 from aeigis.smc.config import SMCPresets, SMCConfig
 
+#: Every named strategy preset the backtester, evidence recorder and live
+#: analyst accept. ``BacktestConfig.for_preset`` is the single mapping.
+PRESET_NAMES: tuple[str, ...] = (
+    "tcr",
+    "tcr_tuned",
+    "baseline",
+    "tradeable",
+    "tradeable_quality",
+    "legacy",
+)
+
 
 class TieBreak(str, Enum):
     """Resolution when a single bar touches both stop loss and take profit."""
@@ -117,6 +128,7 @@ class ExecutionConfig(BaseModel):
 class BacktestConfig(BaseModel):
     """Top-level backtest configuration (frozen + SHA-256 hashed)."""
 
+
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     initial_balance: Decimal = Decimal("10000")
@@ -206,6 +218,47 @@ class BacktestConfig(BaseModel):
         }
         values.update(overrides)
         return cls(**values)
+
+    @classmethod
+    def for_preset(
+        cls,
+        preset: str,
+        *,
+        initial_balance: Decimal = Decimal("10000"),
+    ) -> "BacktestConfig":
+        """Return the full config for a named strategy preset.
+
+        Single source of truth for the backtester, the evidence recorder and the
+        live analyst, so a phone trade plan can never drift from the config that
+        was measured.
+        """
+        name = str(preset).strip().lower()
+        if name == "tcr":
+            return cls.tcr(initial_balance=initial_balance)
+        if name == "tradeable":
+            return cls.tradeable(initial_balance=initial_balance)
+        if name == "tradeable_quality":
+            return cls.tradeable_quality(initial_balance=initial_balance)
+        if name in {"tcr_tuned", "baseline"}:
+            smc = (
+                SMCPresets.tcr_tuned()
+                if name == "tcr_tuned"
+                else SMCPresets.baseline()
+            )
+            return cls.tcr(
+                initial_balance=initial_balance,
+                smc=smc,
+                risk=RiskConfig(
+                    risk_per_trade_pct=Decimal("1.5"),
+                    max_total_exposure_pct=Decimal("5000"),
+                    max_daily_loss_pct=Decimal("5"),
+                ),
+            )
+        if name == "legacy":
+            return cls(initial_balance=initial_balance)
+        raise ValueError(
+            f"unknown strategy preset {preset!r}; expected one of {list(PRESET_NAMES)}"
+        )
 
     @property
     def smc_config_hash(self) -> str:

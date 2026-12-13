@@ -332,3 +332,29 @@ tests). The live calendar integration test passed on the final run and skips on
 any network error. New tests use saved Forex Factory and CoinGecko fixtures for
 parsing, explanations, classifier, window math, breadth math, idempotent
 storage, the risk gate and the rendered dashboard panels.
+
+---
+
+## Preset alignment — live alerts now use the measured config
+
+### One preset name, one full config — DONE
+
+- `BacktestConfig.for_preset(name)` is the single mapping from a preset name to
+  the complete config (SMC gates, risk profile, execution rules). `PRESET_NAMES`
+  lists every accepted name: `tcr`, `tcr_tuned`, `baseline`, `tradeable`,
+  `tradeable_quality`, `legacy`. An unknown name raises instead of silently
+  falling back.
+- The evidence recorder, both CLIs and the live analyst call that one function,
+  so the alert on the phone can no longer be produced by different stop, target
+  or entry rules than the backtest that measured them.
+- `AnalystMonitor` keeps the preset's SMC gates and execution rules (structure
+  stop, breakeven at 1R, preset target) and only overrides what belongs to the
+  analyst: risk percent, the news gate, slippage and sl buffer.
+- Live preset default is now `tradeable`, the config measured over 180 days
+  (307 trades, PF 1.006). `AEIGIS_SMC_PRESET` still overrides it.
+- `AEIGIS_REWARD_MULTIPLE` is now optional. Unset means "use the preset target"
+  (2R for tradeable); set it to force a different target, e.g. 3R.
+
+**Test results:** full suite **784 passed, 9 skipped** (ccxt and network opt-ins).
+New `tests/unit/test_preset_alignment.py` pins the preset mapping, the analyst's
+use of it, the reward override and the recorder's acceptance of the new names.

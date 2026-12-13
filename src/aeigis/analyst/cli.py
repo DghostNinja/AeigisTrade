@@ -15,6 +15,7 @@ from aeigis.analyst.notify import (
     NullNotifier,
     TelegramNotifier,
 )
+from aeigis.backtest.config import PRESET_NAMES
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -67,9 +68,12 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--preset",
-        choices=("tcr", "tcr_tuned", "baseline", "legacy"),
+        choices=PRESET_NAMES,
         default=None,
-        help="SMC strategy preset (default: tcr from the TCR playbook).",
+        help=(
+            "Strategy preset (default: tradeable, the config that was measured "
+            "on 180 days; env AEIGIS_SMC_PRESET overrides)."
+        ),
     )
     return parser
 

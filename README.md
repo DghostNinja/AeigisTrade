@@ -82,7 +82,7 @@ Everything reads live Deriv data and needs no broker execution login.
 1. Analyser alerts to your phone (Telegram):
 
 ```bash
-.venv/bin/python -m aeigis.analyst --preset tcr_tuned --interval 300
+.venv/bin/python -m aeigis.analyst --preset tradeable --interval 300
 ```
 
 When a valid setup forms you get a Telegram message with the full plan and a link to the chart. `--once` for one scan, `--symbol frxEURUSD` for one instrument, `--dry-run` to preview without sending. Alerts are de-duplicated and respect market hours and candle freshness.
@@ -90,7 +90,7 @@ When a valid setup forms you get a Telegram message with the full plan and a lin
 2. Paper evidence recorder (builds your track record):
 
 ```bash
-.venv/bin/python -m aeigis.evidence --preset tcr_tuned --interval 300
+.venv/bin/python -m aeigis.evidence --preset tradeable --interval 300
 ```
 
 Records every scan decision and paper-tracks setups to TP/SL in `data/evidence.db`. Show a summary any time:
@@ -162,7 +162,8 @@ Deterministic SMC, risk rejection and sizing, backtest fills and metrics, eviden
 - `DERIV_API_TOKEN`, `DERIV_APP_ID`, `DERIV_DEMO`: Deriv market data.
 - `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`: phone alerts.
 - `AEIGIS_WATCHLIST`: comma list of Deriv symbols, optional `id=Display` names.
-- `AEIGIS_RISK_PCT`, `AEIGIS_ACCOUNT_BALANCE`, `AEIGIS_ALERT_INTERVAL`, `AEIGIS_SMC_PRESET`.
+- `AEIGIS_RISK_PCT`, `AEIGIS_ACCOUNT_BALANCE`, `AEIGIS_ALERT_INTERVAL`.
+- `AEIGIS_SMC_PRESET`: strategy preset used by the live analyst (default `tradeable`). One preset name maps to one full config through `BacktestConfig.for_preset`, so alerts, evidence and backtests cannot drift apart. `AEIGIS_REWARD_MULTIPLE` unset means "use the preset's target"; set it to override.
 - `AEIGIS_EVIDENCE_DB`: path to the evidence database (default `data/evidence.db`).
 
 ## Known limitations
