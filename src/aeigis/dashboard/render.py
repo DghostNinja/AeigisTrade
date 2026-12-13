@@ -31,8 +31,8 @@ try {
   --border: #222a36;
   --border-strong: #333d4c;
   --text: #e7ecf3;
-  --muted: #9aa6b8;
-  --faint: #69737f;
+  --muted: #a7b3c2;
+  --faint: #8b96a4;
   --accent: #4d9bf5;
   --accent-contrast: #04121f;
   --accent-soft: rgba(77, 155, 245, 0.12);
@@ -56,7 +56,7 @@ try {
   --space-4: 16px;
   --space-5: 24px;
   --space-6: 32px;
-  --fs-label: 0.66rem;
+  --fs-label: 0.7rem;
   --fs-xs: 0.74rem;
   --fs-sm: 0.82rem;
   --fs-body: 0.92rem;
@@ -76,7 +76,7 @@ html[data-theme="light"] {
   --border-strong: #cbd5e1;
   --text: #0f1720;
   --muted: #3f4a57;
-  --faint: #55616f;
+  --faint: #46525f;
   --accent: #1f6feb;
   --accent-contrast: #ffffff;
   --accent-soft: rgba(31, 111, 235, 0.10);
@@ -314,7 +314,9 @@ section { min-width: 0; scroll-margin-top: 84px; }
   border-bottom: 1px solid var(--border);
 }
 .section-head > .icon { color: var(--accent); width: 1.16rem; height: 1.16rem; }
-.section-head h2 { margin: 0; font-size: var(--fs-h2); letter-spacing: -0.01em; font-weight: 650; }
+.section-head h2 { margin: 0; font-size: var(--fs-h2); letter-spacing: -0.01em; font-weight: 650; transition: color 0.15s ease; }
+.panel[data-collapsible] > .section-head { cursor: pointer; }
+.panel[data-collapsible] > .section-head:hover h2 { color: var(--accent); }
 .hint {
   margin-left: auto;
   color: var(--faint);
@@ -343,7 +345,8 @@ section { min-width: 0; scroll-margin-top: 84px; }
 .hint + .collapse-toggle { margin-left: 4px; }
 .collapse-toggle:hover { color: var(--text); border-color: var(--border-strong); background: var(--surface-3); }
 .collapse-toggle .icon { width: 16px; height: 16px; transition: transform 0.2s ease; }
-.panel.collapsed > .section-head { margin-bottom: 0; border-bottom: 0; padding-bottom: 0; }
+.panel.collapsed > .section-head { margin-bottom: 0; border-bottom: 0; padding-bottom: 0; border-radius: 10px; }
+.panel.collapsed > .section-head:hover { opacity: 0.82; }
 .panel.collapsed .collapse-toggle .icon { transform: rotate(-90deg); }
 .panel.collapsed > .section-head ~ * { display: none !important; }
 
@@ -592,7 +595,7 @@ caption { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: r
 thead th {
   padding: 10px 12px;
   border-bottom: 1px solid var(--border);
-  color: var(--faint);
+  color: var(--muted);
   font-size: var(--fs-label);
   font-weight: 650;
   letter-spacing: 0.07em;
@@ -717,9 +720,9 @@ th.numeric { text-align: right; }
 .news-explain { display: grid; gap: 7px; margin-top: 12px; }
 .explain-row { display: grid; gap: 2px; color: var(--muted); font-size: var(--fs-sm); line-height: 1.55; }
 .explain-label { color: var(--faint); font-size: 0.65rem; font-weight: 650; letter-spacing: 0.07em; text-transform: uppercase; }
-.badge.impact-high { border-color: color-mix(in srgb, var(--red) 38%, var(--border)); background: color-mix(in srgb, var(--red) 12%, transparent); color: var(--red); }
-.badge.impact-medium { border-color: color-mix(in srgb, var(--amber) 40%, var(--border)); background: color-mix(in srgb, var(--amber) 12%, transparent); color: var(--amber); }
-.badge.impact-low, .badge.impact-holiday { color: var(--muted); }
+.badge.impact-high { border-color: color-mix(in srgb, var(--amber) 45%, var(--border)); background: color-mix(in srgb, var(--amber) 13%, transparent); color: var(--amber); }
+.badge.impact-medium { border-color: color-mix(in srgb, var(--accent) 30%, var(--border)); background: var(--accent-soft); color: var(--accent); }
+.badge.impact-low, .badge.impact-holiday { color: var(--faint); }
 .badge.major { border-color: color-mix(in srgb, var(--amber) 40%, var(--border)); background: color-mix(in srgb, var(--amber) 12%, transparent); color: var(--amber); }
 
 /* Heatmap */
@@ -2892,7 +2895,7 @@ th.numeric { text-align: right; }
       panel.classList.toggle("collapsed", collapsed);
       if (!button) return;
       button.setAttribute("aria-expanded", collapsed ? "false" : "true");
-      button.addEventListener("click", function () {
+      function togglePanel() {
         var next = !panel.classList.contains("collapsed");
         panel.classList.toggle("collapsed", next);
         button.setAttribute("aria-expanded", next ? "false" : "true");
@@ -2902,7 +2905,15 @@ th.numeric { text-align: right; }
         if (!next) {
           setTimeout(function () { renderAllCharts(); renderCharts(); renderTcr(); renderEvidence(); }, 0);
         }
-      });
+      }
+      button.addEventListener("click", function (ev) { ev.stopPropagation(); togglePanel(); });
+      var head = panel.querySelector(".section-head");
+      if (head) {
+        head.addEventListener("click", function (ev) {
+          if (ev.target.closest(".collapse-toggle")) return;
+          togglePanel();
+        });
+      }
     });
   }
 
