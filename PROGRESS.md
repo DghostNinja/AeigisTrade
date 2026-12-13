@@ -392,3 +392,30 @@ win 21.3 percent, PF 0.69, net -832.93, max drawdown 17.7 percent, worst streak
 `tests/unit/test_entry_guards.py` pins the stop distance rejection, the
 one-position-per-symbol property across a winning and a losing run, and that no
 opened trade carries a zero-distance stop.
+
+### Replay after the entry guards (30 days)
+
+Same window, same preset, `--step 2`, after the one-position-per-symbol rule:
+
+| | before | after |
+| --- | --- | --- |
+| trades | 61 | 39 |
+| win rate | 21.3% | 28.2% |
+| profit factor | 0.69 | 1.41 |
+| avg R | -0.127 | +0.169 |
+| net | -832.93 (-8.3%) | +600.67 (+6.0%) |
+| max drawdown | 17.7% | 4.8% |
+| worst losing streak | 14 | 4 |
+| overlapping positions | up to 3 stacked | 0 |
+
+Correction to the earlier diagnosis: the "zero-distance stop" trades were NOT
+degenerate entries. They are the intended breakeven stop (`breakeven_at_r=1.0`
+moves the stop to the entry price, and that exit is labelled SL with R 0), so the
+`stop_distance` guard rejected nothing in this run (`rejected=0`). The measured
+improvement comes entirely from the one-position-per-symbol rule, which removed
+the stacked copies of the same idea. Five same-direction clusters remain, but
+they are sequential re-entries after the previous trade closed, not stacked risk.
+
+One month is not evidence of an edge: the 180 day run was flat before these
+fixes, so the 180 day confirmation is re-running at `--step 4` to see whether the
+flattening holds over six months or was one lucky month.
