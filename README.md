@@ -1,203 +1,179 @@
 # Aeigis
 
-A deterministic, evidence-first research system for Smart Money Concepts (SMC) trading across forex and crypto markets. It analyzes market structure, proposes trades, enforces risk, backtests strategies, and runs paper trading. An AI layer can read and explain results through an MCP server, but it cannot bypass or override the risk engine.
+A deterministic, evidence-first Smart Money Concepts (SMC) trading system for forex and crypto. It reads market structure, proposes trades with a full plan, enforces an independent risk engine, backtests, records forward paper evidence, and shows it all on a live dashboard with Telegram alerts.
 
-This is research software. It is not a money printer and it is not financial advice.
+The point of Aeigis is to cut your screen time: it does the technical analysis and hands you a ready-to-review plan. You decide and execute.
 
-## Status: NO-GO for live trading
+**This is research and analysis software. It is not a money printer, it is not financial advice, and past or paper results do not guarantee profit.**
 
-Do not connect this system to real capital. As of the Phase 8 review (see `docs/GO_NO_GO.md`), the honest verdict is NO-GO. Live order execution, human approval, monitoring and alerts, a persisted risk state, durable reconciliation, and multi-week forward evidence are not built yet. There are also open security and risk gaps documented in `docs/SECURITY_REVIEW.md` and `docs/RISK_LIMIT_VERIFICATION.md`. Paper and backtest modes are the only supported modes.
+## What it is and what it is not
 
-## What it does
+What it is:
+- A live SMC analyser that watches a watchlist and messages you a concrete trade plan (direction, entry, stop, target, size, risk, R:R) when a setup forms.
+- A paper-evidence recorder that logs every decision (trade / no-trade / rejected, and why) so a real track record builds over weeks.
+- A backtesting engine and a read-only dashboard to review everything.
+- A deterministic, fully tested, dependency-scanned codebase with an independent risk engine that cannot be bypassed.
 
-- Builds a deterministic SMC engine. Multi-timeframe: H4 bias, M15 break of structure and order blocks, M5 entry confirmation. Closed candles only, no repainting, no lookahead.
-- Runs an independent risk engine. Position sizing from real contract specs, mandatory stop loss, risk-to-reward checks, daily and weekly loss limits, exposure and correlation limits, drawdown, margin, session filters, and a kill switch. The risk verdict is final.
-- Backtests over historical data with realistic spread, commission, slippage, gap handling, and a full metrics suite including walk-forward and out-of-sample splits.
-- Forward tests in paper mode over live market data. Records every valid signal, rejected setup, entry, exit, and missed opportunity to SQLite. Compares forward results against backtest expectations and flags behavior drift.
-- Exposes the engines through an MCP server so an AI assistant can analyze markets and explain decisions without touching the deterministic logic.
+What it is not:
+- It is not a proven profitable system. Backtests over recent Deriv data produce very few trades and are roughly breakeven. Treat it as an analyser and a paper-evidence tool, not a validated money-maker.
+- It does not place real orders. Live execution is deliberately not wired (verdict remains NO-GO).
+- It does not promise "more wins than losses". At a 1:3 reward-to-risk target you can profit while winning fewer than half your trades, but no result here proves any edge.
 
-## Architecture
+## Status
 
-```
-src/aeigis/
-  contracts/   typed market and account data (candles, ticker, symbols, orders), UTC enforced
-  adapters/    OANDA v20 REST and CCXT adapters behind one interface, with retry and backoff
-  data/        SQLite store, validation, and freshness checks
-  smc/         deterministic market structure, order blocks, bias, confirmation, multi-timeframe
-  risk/        independent risk engine and structured risk decisions
-  backtest/    bar-by-bar simulation, execution model, metrics, walk-forward splits, reports
-  forward/     paper trading, forward journal, divergence and drift detection
-  context/     economic calendar, curated explanations and crypto breadth
-  dashboard/   read only self contained HTML journal and market-context panels
-  analyst/     live watchlist monitor, Telegram plan alerts, alert de-duplication
-  mcp/         MCP server exposing the engines as tools
-  config/      environment driven settings, secrets redacted
-```
+- Operational (research / paper): SMC engine (H4 bias, M15 setup, M5 confirmation), risk engine, backtester, forward paper evidence recorder, live analyst alerts, dashboard, and MCP server, all on Deriv live market data.
+- Not available: live order execution and broker reconciliation. The system stays in analysis / paper mode by design until there is real evidence and a signed go decision. See `docs/GO_NO_GO.md`.
 
-MT5 is deferred. The MetaTrader5 terminal and Python package are Windows only, and a Wine bridge is fragile for real capital. All adapters sit behind one interface so an MT5 backend can be added later without touching the engines.
+## The strategy (TCR)
+
+The core model is TCR, Trend Continuation and Reversal, driven by a multi-timeframe SMC pipeline:
+
+- H4 bias: bullish, bearish, or neutral (never forced).
+- M15 setup: a break of structure aligned with the H4 bias plus the originating order block (fresh and unmitigated, from a displacement move).
+- M5 confirmation: price returns to the zone and prints a directional reaction candle before entry.
+- Target: 1:3 reward-to-risk, stop at structure.
+- Session filter: London and New York hours.
+
+The full personal playbook is in `docs/TRADER_PLAYBOOK_TCR.md`. Strategy presets let you trade strictness against frequency:
+
+| Preset | Behavior |
+|---|---|
+| `tcr` | Strict: every playbook rule required (sweep, inducement, FVG in the order block, premium/discount). Very selective, almost never fires. |
+| `tcr_tuned` | The working profile: keeps FVG-or-premium confluence and SPD, relaxes sweep and inducement, wider London/NY windows, realistic retest, 1:3. Used by the live analyser and recorder. |
+| `baseline` | Core SMC only: H4 bias + BOS + order-block retest, 1:3, session filter, no stacked quality gates. |
+| `legacy` | Pre-TCR engine, for reproducing older research. |
 
 ## Requirements
 
-- Python 3.14
-- A virtual environment (the repo was developed with uv on CPython 3.14.11)
+- Python 3.14 and a virtual environment.
+- A Deriv account (market data only; a free demo works). Deriv provides forex and crypto candles.
 
 ## Setup
 
-```
+```bash
 python3 -m venv .venv
 . .venv/bin/activate
 pip install -r requirements.txt
 cp .env.example .env
 ```
 
-The default (`core`) install does not include `ccxt` or `orjson`. CCXT support is
-an optional extra that pulls both:
+The default core install excludes `ccxt` and `orjson` (avoids a known orjson CVE). CCXT is an optional extra: `pip install -e '.[ccxt]'`.
 
-```
-pip install -e '.[ccxt]'
-# or: pip install -r requirements.txt -r requirements-ccxt.txt
-```
+Fill `.env` (never commit it, it is gitignored):
 
-Without the extra, the core imports and runs normally; requesting a CCXT venue
-raises a clear install hint.
+```bash
+DERIV_API_TOKEN=            # Deriv API token (market data)
+DERIV_APP_ID=               # Deriv app id
+DERIV_DEMO=true
 
-Edit `.env` and fill in what you need. For crypto public data you need no keys. For OANDA you need a practice account token.
-
-```
-OANDA_API_TOKEN=
-OANDA_ACCOUNT_ID=
-OANDA_API_URL=https://api-fxpractice.oanda.com
-CCXT_EXCHANGE=binance
-AEIGIS_DB_PATH=data/aeigis_research.db
-```
-
-Never commit `.env`. It is gitignored and is the only place credentials belong.
-
-## Usage
-
-Run the test suite:
-
-```
-.venv/bin/python -m pytest
-```
-
-Start the MCP server (stdio):
-
-```
-python -m aeigis.mcp
-# or
-aeigis-mcp
-```
-
-The backtest and forward engines are used through the `aeigis.backtest` and `aeigis.forward` APIs, and through the `backtest_run` MCP tool. See `INTEGRATION.md` for the MCP connection snippet.
-
-Build the read only dashboard from the local journal and report JSON:
-
-```
-.venv/bin/python -m aeigis.dashboard --db data/paper3d.db --out dashboard.html
-```
-
-It writes one self contained `dashboard.html` and never places orders. Add
-`--fetch` to pull the live economic calendar and crypto heatmap first. You can
-also run `.venv/bin/python -m aeigis.context collect --db data/paper3d.db`
-directly.
-
-For a live browser dashboard backed by fresh reads, run the small stdlib server:
-
-```
-.venv/bin/python -m aeigis.dashboard --serve --db data/paper3d.db --port 8765
-```
-
-Open `http://127.0.0.1:8765/`. The page fetches `/api/overview`,
-`/api/trades`, `/api/setups`, `/api/calendar`, `/api/heatmap` and
-`/api/candles` on load and refreshes them on an interval. Source reads are
-cached in memory for 25 seconds and fall back to the last good value when a
-source is down. Credentials stay in the server process. See
-`src/aeigis/dashboard/README.md` for options.
-
-## Analyst watchlist alerts (research/paper only)
-
-`aeigis.analyst` monitors live Deriv closed candles, runs the exact production
-H4/M15/M5 SMC pipeline and risk engine, and sends a ready-to-review trade plan
-to Telegram. It never places or approves an order.
-
-Configure `.env`:
-
-```
-TELEGRAM_BOT_TOKEN=
+TELEGRAM_BOT_TOKEN=         # for phone alerts
 TELEGRAM_CHAT_ID=
-AEIGIS_WATCHLIST=frxEURUSD,frxGBPUSD,frxUSDJPY,frxXAUUSD,cryBTCUSD,cryETHUSD
-AEIGIS_RISK_PCT=1.0
+
+AEIGIS_WATCHLIST=frxEURGBP,frxGBPUSD,frxUSDCAD,frxXAUUSD,cryBTCUSD
+AEIGIS_RISK_PCT=1.5
 AEIGIS_ACCOUNT_BALANCE=10000
 AEIGIS_ALERT_INTERVAL=300
-AEIGIS_DASHBOARD_BASE=http://127.0.0.1:8787
 ```
 
-Watchlist entries may carry display names with `=`:
-`AEIGIS_WATCHLIST=frxEURUSD=EUR/USD,cryBTCUSD=Bitcoin`. The existing
-`DERIV_API_TOKEN` and `DERIV_APP_ID` variables are used for market data.
-Alerts are de-duplicated by symbol, timeframe and setup id and persisted under
-`data/analyst_state`. Each delivered plan is appended to the forward paper
-journal as a signal, never as an executed trade.
+## Daily use (the three things that run)
 
-Run one cycle, restrict to one symbol, run continuously, or preview without
-sending:
+Everything reads live Deriv data and needs no broker execution login.
 
-```
-python -m aeigis.analyst --once
-python -m aeigis.analyst --once --symbol frxEURUSD
-python -m aeigis.analyst --interval 300
-python -m aeigis.analyst --once --dry-run
-python -m aeigis.analyst --once --no-send
+1. Analyser alerts to your phone (Telegram):
+
+```bash
+.venv/bin/python -m aeigis.analyst --preset tcr_tuned --interval 300
 ```
 
-`--dry-run` prints the formatted Telegram message to stdout and makes no
-Telegram request. `--no-send` runs analysis and journaling without printing or
-sending. A missing or stale market feed is logged and skipped; the loop keeps
-running.
+When a valid setup forms you get a Telegram message with the full plan and a link to the chart. `--once` for one scan, `--symbol frxEURUSD` for one instrument, `--dry-run` to preview without sending. Alerts are de-duplicated and respect market hours and candle freshness.
 
+2. Paper evidence recorder (builds your track record):
 
-## MCP tools
+```bash
+.venv/bin/python -m aeigis.evidence --preset tcr_tuned --interval 300
+```
 
-- `market_data_get` closed candles with a freshness report
-- `smc_analyze` H4 bias, M15 setup, M5 confirmation
-- `risk_evaluate` the authoritative risk decision
-- `backtest_run` run a backtest and return metrics and a report
+Records every scan decision and paper-tracks setups to TP/SL in `data/evidence.db`. Show a summary any time:
 
-`risk_evaluate` is the only approval authority. Its schema omits the kill switch, approval flags, and all risk limit fields, so a caller cannot smuggle in a decision or disarm the kill switch. A rejected verdict cannot be changed by any parameter. There is no tool that approves, executes, or overrides a trade.
+```bash
+.venv/bin/python -m aeigis.evidence --report
+```
 
-## Hermes skills
+3. Live dashboard (charts, SMC overlays, evidence, backtests):
 
-The `hermes-skills/` folder contains assistant skill definitions that use the MCP tools: `smc-market-structure`, `smc-order-blocks`, `smc-mtf-analysis`, `smc-entry-execution`, `trading-risk-manager`, `trading-backtesting`, `trading-forward-testing`, `trading-journal`, `trading-performance-review`. Each states the rule that risk is enforced deterministically and never bypassed. Capabilities that are not built yet are marked TODO, not faked.
+```bash
+.venv/bin/python -m aeigis.dashboard.cli --serve --host 0.0.0.0 --port 8787 --db data/paper3d.db
+```
 
-## Documentation
+Open `http://127.0.0.1:8787/`. It shows live candles with SMC structure, an Evidence panel (read from `data/evidence.db`), and a TCR backtest panel (read from `reports/tcr_backtest_*.json`). To view on your phone, expose it with a tunnel:
 
-- `docs/GO_NO_GO.md` live-readiness verdict and the path to GO
-- `docs/SECURITY_REVIEW.md` credential handling, no-bypass, and gaps found
-- `docs/RISK_LIMIT_VERIFICATION.md` every risk rule mapped to code and a test
-- `docs/RECOVERY_VERIFICATION.md` restart, recovery, idempotency
-- `docs/EVIDENCE_REVIEW.md` what evidence exists, with a limited real-data sample
-- `docs/LIVE_READINESS_CHECKLIST.md` go-live checklist
-- `ARCHITECTURE.md`, `IMPLEMENTATION_PLAN.md`, `DECISIONS.md`, `PROGRESS.md`, `BACKTEST_NOTES.md`, `INTEGRATION.md`
+```bash
+cloudflared tunnel --url http://127.0.0.1:8787
+```
 
-## Known limitations
+That prints a public https URL. Quick tunnels are temporary (the URL changes and drops over time); a named Cloudflare tunnel gives a permanent link.
 
-- No live execution, order idempotency, or broker reconciliation yet.
-- Risk state and the kill switch are not persisted across restarts.
-- Funding and swap costs are not modeled.
-- The correlation check is inert by default and the session filter defaults to 24/7.
-- The crypto taker fee rate is stored in the commission field, which understates crypto costs.
-- The MCP risk tool trusts caller supplied account state, so input provenance is not verified yet.
-- The sample real-data backtest is small. Backtests are not proof of profitability.
+You trade the confirmed plays yourself. Aeigis hands you the plan and the evidence; it does not click buy.
+
+## Backtesting
+
+```bash
+.venv/bin/python -m aeigis.backtest --preset baseline --days 90 --step 3 --report-dir reports
+```
+
+Writes `reports/tcr_backtest_<timestamp>.json` (shown in the dashboard panel) and prints trades, win rate, profit factor, average R, net P&L, and per-symbol breakdown. `--step` samples every Nth M5 close (higher is faster). Runs are compute heavy; expect minutes.
+
+## MCP server (optional, for AI integration)
+
+```bash
+python -m aeigis.mcp
+```
+
+Tools: `market_data_get`, `smc_analyze`, `risk_evaluate`, `backtest_run`. The `risk_evaluate` verdict is final and cannot be overridden by any argument.
+
+## Architecture
+
+```
+src/aeigis/
+  contracts/   typed market/account data, UTC enforced
+  adapters/    Deriv (market data) and optional CCXT adapters behind one interface
+  data/        store, validation, freshness
+  smc/         structure, order blocks, bias, confirmation, multi-timeframe, TCR gates
+  risk/        independent risk engine, structured decisions
+  backtest/    bar-by-bar simulation, execution model, metrics, TCR runner
+  forward/     paper trading, forward journal
+  evidence/    continuous forward paper evidence recorder (data/evidence.db)
+  analyst/     live watchlist monitor + Telegram plan alerts
+  dashboard/   read-only server, charts, evidence + backtest panels
+  context/     economic calendar, crypto breadth
+  mcp/         MCP server
+```
 
 ## Testing
 
-```
+```bash
 .venv/bin/python -m pytest
 ```
 
-The suite covers deterministic SMC calculations, risk rejection and sizing paths, backtest fills and metrics, forward paper records and drift detection, MCP tool contracts and the no-bypass rule, and the review checks. Live OANDA tests skip when no token is set. Live crypto tests skip on network errors rather than fail.
+Deterministic SMC, risk rejection and sizing, backtest fills and metrics, evidence recording, dashboard loaders, analyst formatting, and MCP contracts. Dependency scan: `python scripts/cve_scan.py` (core has zero known CVEs). Optional CCXT and network tests skip cleanly when unavailable.
 
-## Author
+## Configuration reference
 
-Created by iPsalmy.
+- `DERIV_API_TOKEN`, `DERIV_APP_ID`, `DERIV_DEMO`: Deriv market data.
+- `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`: phone alerts.
+- `AEIGIS_WATCHLIST`: comma list of Deriv symbols, optional `id=Display` names.
+- `AEIGIS_RISK_PCT`, `AEIGIS_ACCOUNT_BALANCE`, `AEIGIS_ALERT_INTERVAL`, `AEIGIS_SMC_PRESET`.
+- `AEIGIS_EVIDENCE_DB`: path to the evidence database (default `data/evidence.db`).
+
+## Known limitations
+
+- No live execution, idempotency, or broker reconciliation. Analysis and paper only.
+- Risk state and kill switch are not persisted across restarts.
+- Backtests over recent Deriv data are very selective and roughly breakeven; they are not proof of an edge.
+- Deriv is a market-data source here; it is not used as the execution venue.
+
+## About
+
+Built by iPsalmy. The trading methodology in `docs/TRADER_PLAYBOOK_TCR.md` is the author's own.
+
+If you are considering using or reselling this software: keep every disclaimer above intact, understand it does not guarantee profit, and note that credentials and broker access are the operator's own responsibility.
