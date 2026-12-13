@@ -67,7 +67,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--preset",
-        choices=("tcr", "legacy"),
+        choices=("tcr", "tcr_tuned", "baseline", "legacy"),
         default=None,
         help="SMC strategy preset (default: tcr from the TCR playbook).",
     )
