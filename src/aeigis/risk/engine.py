@@ -547,10 +547,11 @@ def evaluate(
         """
         previous_risk = request.previous_trade_risk
         if previous_risk is not None and monetary_risk is not None:
+            size_cap = previous_risk * Decimal("1.2")
             return (
-                monetary_risk <= previous_risk,
+                monetary_risk <= size_cap,
                 f"new monetary risk {monetary_risk} vs previous "
-                f"{previous_risk} after a loss",
+                f"{previous_risk} (cap {size_cap}, 20% tolerance) after a loss",
                 monetary_risk,
                 previous_risk,
             )
@@ -562,7 +563,7 @@ def evaluate(
             and final_volume is not None
         ):
             return (
-                final_volume <= request.previous_trade_volume,
+                final_volume <= request.previous_trade_volume * Decimal("1.2"),
                 f"new volume {final_volume} vs previous "
                 f"{request.previous_trade_volume} on the same symbol after a loss",
                 final_volume,

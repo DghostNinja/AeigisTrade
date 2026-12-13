@@ -237,6 +237,7 @@ def run_live_tcr_backtest(
             risk=RiskConfig(
                 risk_per_trade_pct=Decimal("1.5"),
                 max_total_exposure_pct=Decimal("5000"),
+                max_daily_loss_pct=Decimal("5"),
             ),
         )
     elif preset == "baseline":
@@ -249,6 +250,7 @@ def run_live_tcr_backtest(
             risk=RiskConfig(
                 risk_per_trade_pct=Decimal("1.5"),
                 max_total_exposure_pct=Decimal("5000"),
+                max_daily_loss_pct=Decimal("5"),
             ),
         )
     elif preset == "legacy":
