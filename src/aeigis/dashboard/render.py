@@ -471,6 +471,7 @@ th.numeric { text-align: right; }
 }
 .badge.flat { color: var(--muted); }
 .stack { display: grid; gap: 12px; }
+.evidence-tables { display: grid; gap: clamp(14px, 2vw, 22px); margin-top: clamp(14px, 2vw, 20px); }
 .tcr-stack { display: grid; gap: clamp(14px, 2vw, 20px); margin-top: clamp(14px, 2vw, 20px); }
 .tcr-stack .chart { height: clamp(190px, 24vw, 250px); min-height: 190px; }
 .item { padding: clamp(14px, 2vw, 18px); background: var(--surface); border: 1px solid var(--border); border-radius: 16px; box-shadow: var(--shadow); }
@@ -825,6 +826,7 @@ th.numeric { text-align: right; }
     <a class="nav-link" href="#charts"><svg class="icon" aria-hidden="true"><use href="#i-candles"></use></svg>Charts</a>
     <a class="nav-link" href="#major-events"><svg class="icon" aria-hidden="true"><use href="#i-calendar"></use></svg>Major events</a>
     <a class="nav-link" href="#performance"><svg class="icon" aria-hidden="true"><use href="#i-activity"></use></svg>Performance</a>
+    <a class="nav-link" href="#evidence"><svg class="icon" aria-hidden="true"><use href="#i-db"></use></svg>Evidence</a>
     <a class="nav-link" href="#tcr-backtest"><svg class="icon" aria-hidden="true"><use href="#i-target"></use></svg>TCR backtest</a>
     <a class="nav-link" href="#calendar"><svg class="icon" aria-hidden="true"><use href="#i-list"></use></svg>Calendar</a>
     <a class="nav-link" href="#heatmap"><svg class="icon" aria-hidden="true"><use href="#i-coins"></use></svg>Heatmap</a>
@@ -891,6 +893,21 @@ th.numeric { text-align: right; }
       <button class="collapse-toggle" type="button" aria-expanded="true" aria-label="Collapse Performance"><svg class="icon" aria-hidden="true"><use href="#i-chevron"></use></svg></button>
     </div>
     <div class="kpi-grid" id="kpiGrid"></div>
+  </section>
+
+  <section class="panel" id="evidence" data-collapsible aria-labelledby="evidenceTitle">
+    <div class="section-head">
+      <svg class="icon" aria-hidden="true"><use href="#i-db"></use></svg>
+      <h2 id="evidenceTitle">Evidence</h2>
+      <span class="hint" id="evidenceHint"></span>
+      <button class="collapse-toggle" type="button" aria-expanded="true" aria-label="Collapse Evidence"><svg class="icon" aria-hidden="true"><use href="#i-chevron"></use></svg></button>
+    </div>
+    <div class="kpi-grid" id="evidenceKpis"></div>
+    <div class="evidence-tables">
+      <div id="evidenceDecisions"></div>
+      <div id="evidenceOpen"></div>
+      <div id="evidenceSymbols"></div>
+    </div>
   </section>
 
   <section class="panel" id="tcr-backtest" data-collapsible aria-labelledby="tcrBacktestTitle">
@@ -1495,6 +1512,130 @@ th.numeric { text-align: right; }
     }).join("");
   }
 
+  function decisionClass(decision) {
+    var value = String(decision || "").toUpperCase();
+    if (value === "TRADE") return "ok";
+    if (value === "REJECTED") return "bad";
+    if (value === "MARKET_CLOSED" || value === "STALE_DATA") return "note";
+    return "flat";
+  }
+
+  function decisionLabel(decision) {
+    return String(decision || "UNKNOWN").replace(/_/g, " ");
+  }
+
+  function evidenceDecisionsText(decisions) {
+    decisions = decisions || {};
+    return "T " + (decisions.TRADE || 0) +
+      " / NT " + (decisions.NO_TRADE || 0) +
+      " / R " + (decisions.REJECTED || 0) +
+      " / MC " + (decisions.MARKET_CLOSED || 0) +
+      " / SD " + (decisions.STALE_DATA || 0);
+  }
+
+  function renderEvidence() {
+    var hint = byId("evidenceHint");
+    if (!hint) return;
+    var evidence = DATA.evidence || {};
+    var totals = evidence.totals || {};
+    var decisions = totals.decisions || {};
+    var paper = evidence.paper_trades || {};
+    var performance = evidence.performance || {};
+    var recent = evidence.recent_evaluations || [];
+    var open = evidence.open_trades || [];
+    var symbols = evidence.by_symbol || [];
+    var totalEvaluations = totals.evaluations || 0;
+    var totalTrades = paper.total || 0;
+    hint.textContent = evidence.available
+      ? (totalEvaluations ? plural(totalEvaluations, "evaluation") : "No evaluations yet")
+      : "No evidence db";
+    if (!evidence.available || (!totalEvaluations && !totalTrades)) {
+      var message = evidence.message || "No live evidence recorded yet. Run python -m aeigis.evidence --once to populate data/evidence.db.";
+      byId("evidenceKpis").innerHTML = emptyState(message);
+      byId("evidenceDecisions").innerHTML = "";
+      byId("evidenceOpen").innerHTML = "";
+      byId("evidenceSymbols").innerHTML = "";
+      return;
+    }
+    var items = [
+      { icon: "i-search", label: "Evaluations", value: String(totalEvaluations), cls: "neutral", sub: plural(totals.setups || 0, "setup") + ", " + plural(totals.no_setup || 0, "no setup") },
+      { icon: "i-check", label: "Approved trades", value: String(decisions.TRADE || 0), cls: "positive", sub: plural(decisions.REJECTED || 0, "rejected") },
+      { icon: "i-clock", label: "Market closed", value: String(decisions.MARKET_CLOSED || 0), cls: "neutral", sub: plural(decisions.STALE_DATA || 0, "stale") },
+      { icon: "i-list", label: "Paper trades", value: String(paper.open || 0) + " / " + String(paper.closed || 0), cls: "neutral", sub: "open / closed" },
+      { icon: "i-wallet", label: "Closed net P&L", value: signedMoney(performance.net_pnl), cls: tone(performance.net_pnl), sub: plural(performance.wins || 0, "win") + ", " + plural(performance.losses || 0, "loss", "losses") },
+      { icon: "i-target", label: "Closed win rate", value: percentFromRatio(performance.win_rate), cls: "neutral", sub: plural(paper.closed || 0, "closed trade") }
+    ];
+    byId("evidenceKpis").innerHTML = items.map(function (item) {
+      return '<article class="card kpi">' +
+        '<div class="kpi-top"><svg class="icon" aria-hidden="true"><use href="#' + item.icon + '"></use></svg><span>' + esc(item.label) + "</span></div>" +
+        '<div class="kpi-value ' + item.cls + '">' + esc(item.value) + "</div>" +
+        '<div class="kpi-sub">' + esc(item.sub) + "</div>" +
+        "</article>";
+    }).join("");
+
+    if (!recent.length) {
+      byId("evidenceDecisions").innerHTML = emptyState("No recent evaluations recorded yet.");
+    } else {
+      var decisionRows = recent.map(function (row) {
+        return "<tr>" +
+          '<td data-label="Time"><span title="' + esc(fullTime(row.as_of)) + '">' + esc(shortTime(row.as_of)) + "</span></td>" +
+          '<td data-label="Symbol"><span class="sym">' + esc(displaySymbol(row.symbol)) + "</span></td>" +
+          '<td data-label="Timeframe">' + esc(row.timeframe || "n/a") + "</td>" +
+          '<td data-label="Bias">' + esc(row.bias || "n/a") + "</td>" +
+          '<td data-label="Decision"><span class="badge ' + decisionClass(row.decision) + '">' + esc(decisionLabel(row.decision)) + "</span></td>" +
+          '<td data-label="Reason"><span title="' + esc(row.reason) + '">' + esc(truncate(row.reason, 120)) + "</span></td>" +
+          "</tr>";
+      }).join("");
+      byId("evidenceDecisions").innerHTML =
+        '<div class="card table-wrap"><table><caption>Recent evidence decisions</caption>' +
+        '<thead><tr><th>Time</th><th>Symbol</th><th>TF</th><th>Bias</th><th>Decision</th><th>Reason</th></tr></thead>' +
+        "<tbody>" + decisionRows + "</tbody></table></div>";
+    }
+
+    if (!open.length) {
+      byId("evidenceOpen").innerHTML = emptyState("No open paper trades right now.");
+    } else {
+      var openRows = open.map(function (trade) {
+        return "<tr>" +
+          '<td data-label="Symbol"><span class="sym">' + esc(displaySymbol(trade.symbol)) + "</span></td>" +
+          '<td data-label="Side"><span class="badge ' + sideClass(trade.side) + '">' + esc(trade.side) + "</span></td>" +
+          '<td class="numeric mono" data-label="Entry">' + esc(trade.entry || "n/a") + "</td>" +
+          '<td class="numeric mono" data-label="SL">' + esc(trade.stop_loss || "n/a") + "</td>" +
+          '<td class="numeric mono" data-label="TP">' + esc(trade.take_profit || "n/a") + "</td>" +
+          '<td class="numeric mono" data-label="Size">' + esc(trade.size || "n/a") + "</td>" +
+          '<td class="numeric mono" data-label="Mark">' + esc(trade.last_price || "n/a") + "</td>" +
+          '<td data-label="Status"><span class="badge open">' + esc(trade.status) + "</span></td>" +
+          "</tr>";
+      }).join("");
+      byId("evidenceOpen").innerHTML =
+        '<div class="card table-wrap"><table><caption>Open evidence paper trades</caption>' +
+        '<thead><tr><th>Symbol</th><th>Side</th><th class="numeric">Entry</th><th class="numeric">SL</th><th class="numeric">TP</th><th class="numeric">Size</th><th class="numeric">Mark</th><th>Status</th></tr></thead>' +
+        "<tbody>" + openRows + "</tbody></table></div>";
+    }
+
+    if (!symbols.length) {
+      byId("evidenceSymbols").innerHTML = emptyState("No per symbol evidence recorded yet.");
+    } else {
+      var symbolRows = symbols.map(function (row) {
+        return "<tr>" +
+          '<td data-label="Symbol"><span class="sym">' + esc(displaySymbol(row.symbol)) + "</span></td>" +
+          '<td class="numeric" data-label="Evaluations">' + esc(row.evaluations) + "</td>" +
+          '<td class="numeric" data-label="Setups">' + esc(row.setups) + "</td>" +
+          '<td class="numeric" data-label="Trades">' + esc(row.trades) + "</td>" +
+          '<td class="numeric" data-label="Open">' + esc(row.open) + "</td>" +
+          '<td class="numeric" data-label="Closed">' + esc(row.closed) + "</td>" +
+          '<td class="numeric" data-label="Win rate">' + esc(percentFromRatio(row.win_rate)) + "</td>" +
+          '<td class="numeric ' + tone(row.net_pnl) + '" data-label="Net P&amp;L">' + esc(signedMoney(row.net_pnl)) + "</td>" +
+          '<td class="mono" data-label="Decisions">' + esc(evidenceDecisionsText(row.decisions)) + "</td>" +
+          "</tr>";
+      }).join("");
+      byId("evidenceSymbols").innerHTML =
+        '<div class="card table-wrap"><table><caption>Evidence by symbol</caption>' +
+        '<thead><tr><th>Symbol</th><th class="numeric">Evaluations</th><th class="numeric">Setups</th><th class="numeric">Trades</th><th class="numeric">Open</th><th class="numeric">Closed</th><th class="numeric">Win rate</th><th class="numeric">Net P&amp;L</th><th>Decisions</th></tr></thead>' +
+        "<tbody>" + symbolRows + "</tbody></table></div>";
+    }
+  }
+
   function renderTcr() {
     var tcr = DATA.tcr || { available: false };
     var hint = byId("tcrBacktestHint");
@@ -1627,6 +1768,7 @@ th.numeric { text-align: right; }
   }
 
 
+  function renderTrades() {
     var rows = DATA.trades;
     byId("tradesHint").textContent = plural(rows.length, "trade");
     if (!rows.length) {
@@ -2532,6 +2674,10 @@ th.numeric { text-align: right; }
     if (payload.notes) DATA.context.notes = payload.notes;
   }
 
+  function mergeEvidence(payload) {
+    if (payload) DATA.evidence = payload;
+  }
+
   function applyCandles(payload, symbol, timeframe) {
     if (!payload) return;
     if (!DATA.charts) DATA.charts = { symbols: [], timeframes: [], series: {}, default: {} };
@@ -2578,6 +2724,7 @@ th.numeric { text-align: right; }
       fetchJson("/api/tcr_backtest").then(function (payload) {
         if (payload) DATA.tcr = payload;
       }),
+      fetchJson("/api/evidence").then(mergeEvidence),
       fetchJson("/api/calendar").then(mergeCalendar),
       fetchJson("/api/heatmap").then(mergeHeatmap)
     ];
@@ -2588,6 +2735,7 @@ th.numeric { text-align: right; }
       renderHeader();
       renderMajorEvents();
       renderKpis();
+      renderEvidence();
       renderTcr();
       renderCalendar();
       renderHeatmap();
@@ -2640,7 +2788,7 @@ th.numeric { text-align: right; }
         state[id] = next;
         writeStored("aeigis-panels", state);
         if (!next) {
-          setTimeout(function () { renderAllCharts(); renderCharts(); renderTcr(); }, 0);
+          setTimeout(function () { renderAllCharts(); renderCharts(); renderTcr(); renderEvidence(); }, 0);
         }
       });
     });
@@ -2683,6 +2831,7 @@ th.numeric { text-align: right; }
     renderHeader();
     renderMajorEvents();
     renderKpis();
+    renderEvidence();
     renderTcr();
     renderCalendar();
     renderHeatmap();

@@ -24,6 +24,11 @@ from aeigis.dashboard.charts import (
     read_market_candles,
     single_timeframe_overlays,
 )
+from aeigis.dashboard.evidence import (
+    DEFAULT_EVIDENCE_DB,
+    load_evidence_data,
+    resolve_evidence_db_path,
+)
 from aeigis.dashboard.data import (
     build_tcr_panel,
     compute_breakdowns,
@@ -39,6 +44,9 @@ from aeigis.dashboard.render import generate_dashboard, render_dashboard
 
 __all__ = [
     "CHART_BAR_COUNTS",
+    "DEFAULT_EVIDENCE_DB",
+    "load_evidence_data",
+    "resolve_evidence_db_path",
     "CHART_LAYERS",
     "CHART_TIMEFRAMES",
     "DEFAULT_CHART_SYMBOLS",

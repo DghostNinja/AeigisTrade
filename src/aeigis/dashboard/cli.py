@@ -40,6 +40,14 @@ def build_parser() -> argparse.ArgumentParser:
         help="SQLite holding context tables. Default: the journal database.",
     )
     parser.add_argument(
+        "--evidence-db",
+        default=None,
+        help=(
+            "SQLite evidence ledger. Default: AEIGIS_EVIDENCE_DB or "
+            "data/evidence.db."
+        ),
+    )
+    parser.add_argument(
         "--fetch",
         action="store_true",
         help="Fetch the live calendar and crypto heatmap before rendering.",
@@ -118,6 +126,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             args.db,
             reports_dir=args.reports,
             context_db=args.context_db,
+            evidence_db=args.evidence_db,
             session_id=args.session,
             chart_cache=args.chart_cache,
             host=args.host,
@@ -148,6 +157,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         reports_dir=args.reports,
         session_id=args.session,
         context_db=args.context_db,
+        evidence_db=args.evidence_db,
     )
     if not args.no_charts:
         from aeigis.dashboard.charts import (

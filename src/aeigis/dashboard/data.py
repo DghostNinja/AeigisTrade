@@ -17,6 +17,7 @@ from statistics import fmean
 from typing import Any, Iterable, Optional
 
 from aeigis.context.service import build_dashboard_context
+from aeigis.dashboard.evidence import load_evidence_data
 
 DEFAULT_DB = Path("data/paper3d.db")
 DASH_CHARS = ("\u2012", "\u2013", "\u2014", "\u2015", "\u2212")
@@ -667,6 +668,7 @@ def load_dashboard_data(
     reports_dir: Optional[str | Path] = "reports",
     session_id: Optional[str] = None,
     context_db: Optional[str | Path] = None,
+    evidence_db: Optional[str | Path] = None,
     news_currencies: Optional[Iterable[str]] = None,
     heatmap_vs: str = "usd",
     now: Optional[datetime] = None,
@@ -765,5 +767,6 @@ def load_dashboard_data(
         "quality": _quality(report),
         "context": context,
         "tcr": build_tcr_panel(load_newest_tcr_report(reports_dir)),
+        "evidence": load_evidence_data(evidence_db),
     }
     return _clean_payload(payload)

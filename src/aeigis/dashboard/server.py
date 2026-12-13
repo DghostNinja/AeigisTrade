@@ -41,6 +41,7 @@ from aeigis.dashboard.charts import (
     read_market_candles,
 )
 from aeigis.dashboard.data import load_dashboard_data, resolve_db_path
+from aeigis.dashboard.evidence import load_evidence_data
 from aeigis.dashboard.render import render_dashboard
 
 DEFAULT_CACHE_TTL = 25.0
@@ -140,6 +141,7 @@ class DashboardServer:
         *,
         reports_dir: str | Path = "reports",
         context_db: Optional[str | Path] = None,
+        evidence_db: Optional[str | Path] = None,
         session_id: Optional[str] = None,
         chart_cache: Optional[str | Path] = None,
         host: str = "127.0.0.1",
@@ -162,6 +164,7 @@ class DashboardServer:
         self.db_path = resolve_db_path(db)
         self.reports_dir = reports_dir
         self.context_db = context_db
+        self.evidence_db = evidence_db
         self.session_id = session_id
         self.chart_cache = chart_cache
         self.host = host
@@ -249,6 +252,15 @@ class DashboardServer:
         now = self._moment().isoformat(timespec="seconds")
         payload = dict(data.get("tcr") or {"available": False})
         payload["live"] = _live_status(info, now)
+        return payload
+
+    def evidence(self) -> dict[str, Any]:
+        now = self._moment().isoformat(timespec="seconds")
+        payload = load_evidence_data(self.evidence_db)
+        payload["generated_at"] = now
+        payload["live"] = _live_status(
+            {"cached": False, "stale": False, "age_seconds": 0.0}, now
+        )
         return payload
 
     def _calendar_from_events(self, events: Sequence[Any]) -> dict[str, Any]:
@@ -583,6 +595,7 @@ class DashboardServer:
         info = self._snapshot()
         data = dict(info["value"])
         data["charts"] = self._empty_charts()
+        data["evidence"] = self.evidence()
         meta = dict(data.get("meta") or {})
         meta["live_server"] = True
         meta["live_refresh_seconds"] = int(max(5, self.cache.ttl))
@@ -601,6 +614,8 @@ class DashboardServer:
             return 200, JSON_TYPE, self._json(self.setups())
         if path == "/api/tcr_backtest":
             return 200, JSON_TYPE, self._json(self.tcr_backtest())
+        if path == "/api/evidence":
+            return 200, JSON_TYPE, self._json(self.evidence())
         if path == "/api/calendar":
             return 200, JSON_TYPE, self._json(self.calendar())
         if path == "/api/heatmap":
@@ -710,6 +725,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser.add_argument("--db", default=None)
     parser.add_argument("--reports", default="reports")
     parser.add_argument("--context-db", default=None)
+    parser.add_argument("--evidence-db", default=None)
     parser.add_argument("--session", default=None)
     parser.add_argument("--chart-cache", default=None)
     parser.add_argument("--host", default="127.0.0.1")
@@ -725,6 +741,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         args.db,
         reports_dir=args.reports,
         context_db=args.context_db,
+        evidence_db=args.evidence_db,
         session_id=args.session,
         chart_cache=args.chart_cache,
         host=args.host,
