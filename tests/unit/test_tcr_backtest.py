@@ -61,6 +61,13 @@ def test_step_and_progress_are_deterministic() -> None:
     assert first_calls[-1][0] == first_calls[-1][1]
 
 
+def test_analysis_window_matches_full_history_on_small_fixture() -> None:
+    dataset = signal_dataset(m5_rows=CONFIRM_AND_HOLD_ROWS)
+    full = run_backtest(dataset, signal_config())
+    bounded = run_backtest(dataset, signal_config(), analysis_bars=10000)
+    assert full.trades == bounded.trades
+
+
 def test_tcr_report_schema_is_complete_and_json_safe() -> None:
     result = run_backtest(signal_dataset(m5_rows=WIN_ROWS), signal_config())
     summary = build_tcr_summary(result, days=21)

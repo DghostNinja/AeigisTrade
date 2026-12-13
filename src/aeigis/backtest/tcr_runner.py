@@ -39,6 +39,9 @@ DEFAULT_STEP = 1
 DEFAULT_WARMUP_DAYS = 5
 DEFAULT_PROGRESS_EVERY = 50
 DEFAULT_PAGE_SIZE = 1400
+# Trailing M5 bars passed to each analyze call. Resolved to H4/M15 windows by
+# the engine so a 90 day replay stays linear instead of rescanning full history.
+DEFAULT_ANALYSIS_BARS = 1000
 
 
 def fetch_tcr_dataset(
@@ -187,6 +190,7 @@ def run_tcr_backtest(
     days: int = DEFAULT_DAYS,
     step: int = DEFAULT_STEP,
     warmup_days: int = DEFAULT_WARMUP_DAYS,
+    analysis_bars: Optional[int] = DEFAULT_ANALYSIS_BARS,
     progress: Optional[Callable[[int, int, datetime], None]] = None,
     progress_every: int = DEFAULT_PROGRESS_EVERY,
 ) -> tuple[BacktestResult, dict[str, Any]]:
@@ -200,6 +204,7 @@ def run_tcr_backtest(
         dataset,
         cfg,
         step=step,
+        analysis_bars=analysis_bars,
         progress=progress,
         progress_every=progress_every,
     )
@@ -215,6 +220,7 @@ def run_live_tcr_backtest(
     preset: str = "tcr",
     step: int = DEFAULT_STEP,
     warmup_days: int = DEFAULT_WARMUP_DAYS,
+    analysis_bars: Optional[int] = DEFAULT_ANALYSIS_BARS,
     progress: Optional[Callable[[int, int, datetime], None]] = None,
     progress_every: int = DEFAULT_PROGRESS_EVERY,
 ) -> tuple[MarketDataset, BacktestResult, dict[str, Any]]:
@@ -253,6 +259,8 @@ def run_live_tcr_backtest(
                 max_daily_loss_pct=Decimal("5"),
             ),
         )
+    elif preset == "tradeable":
+        config = BacktestConfig.tradeable(initial_balance=balance)
     elif preset == "legacy":
         from aeigis.risk.config import RiskConfig
         from aeigis.smc.config import SMCPresets
@@ -266,13 +274,16 @@ def run_live_tcr_backtest(
             ),
         )
     else:
-        raise ValueError("preset must be tcr or legacy")
+        raise ValueError(
+            "preset must be one of tcr, tcr_tuned, baseline, tradeable, legacy"
+        )
     result, summary = run_tcr_backtest(
         dataset,
         config,
         days=days,
         step=step,
         warmup_days=warmup_days,
+        analysis_bars=analysis_bars,
         progress=progress,
         progress_every=progress_every,
     )

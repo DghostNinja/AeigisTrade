@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Optional, Sequence
 
 from aeigis.backtest.tcr_runner import (
+    DEFAULT_ANALYSIS_BARS,
     DEFAULT_DAYS,
     TCR_SYMBOLS,
     format_tcr_summary,
@@ -61,7 +62,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--preset",
-        choices=("tcr", "tcr_tuned", "baseline", "legacy"),
+        choices=("tcr", "tcr_tuned", "baseline", "tradeable", "legacy"),
         default="tcr",
         help="Strategy preset (default tcr).",
     )
@@ -85,6 +86,15 @@ def build_parser() -> argparse.ArgumentParser:
         type=int,
         default=50,
         help="Print a progress line every N decision moments (default 50).",
+    )
+    parser.add_argument(
+        "--analysis-bars",
+        type=int,
+        default=DEFAULT_ANALYSIS_BARS,
+        help=(
+            "Trailing M5 bars passed to each analyze call (default "
+            f"{DEFAULT_ANALYSIS_BARS}); keeps long replays linear."
+        ),
     )
     parser.add_argument(
         "--json",
@@ -129,6 +139,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     if args.progress_every <= 0:
         print("--progress-every must be > 0", file=sys.stderr)
         return 2
+    if args.analysis_bars <= 0:
+        print("--analysis-bars must be > 0", file=sys.stderr)
+        return 2
     balance = Decimal(str(args.balance))
     if balance <= 0:
         print("--balance must be > 0", file=sys.stderr)
@@ -151,6 +164,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             preset=args.preset,
             step=args.step,
             warmup_days=args.warmup_days,
+            analysis_bars=args.analysis_bars,
             progress=_progress,
             progress_every=args.progress_every,
         )

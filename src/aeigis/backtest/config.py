@@ -130,6 +130,23 @@ class BacktestConfig(BaseModel):
         values.update(overrides)
         return cls(**values)
 
+    @classmethod
+    def tradeable(
+        cls,
+        *,
+        initial_balance: Decimal = Decimal("10000"),
+        **overrides: object,
+    ) -> "BacktestConfig":
+        """Higher-frequency core-SMC preset with the simple risk profile."""
+        values: dict[str, object] = {
+            "initial_balance": initial_balance,
+            "smc": SMCPresets.tradeable(),
+            "risk": RiskConfig.simple(),
+            "execution": ExecutionConfig(reward_multiple=Decimal("3.0")),
+        }
+        values.update(overrides)
+        return cls(**values)
+
     @property
     def smc_config_hash(self) -> str:
         return self.smc.config_hash

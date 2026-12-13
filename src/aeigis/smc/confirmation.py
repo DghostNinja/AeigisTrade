@@ -97,14 +97,21 @@ def confirm_setup(
     if touch_index is not None:
         for candle in window[touch_index:]:
             if setup.direction is Direction.BULLISH:
-                favourable = candle.close > candle.open and candle.close >= zone_low
+                directional = candle.close > candle.open and candle.close >= zone_low
                 beyond = candle.close >= midpoint
+                displacement = touch is not None and candle.close > touch.high
             else:
-                favourable = candle.close < candle.open and candle.close <= zone_high
+                directional = candle.close < candle.open and candle.close <= zone_high
                 beyond = candle.close <= midpoint
-            if favourable and (
-                beyond or not config.rejection_close_beyond_midpoint
-            ):
+                displacement = touch is not None and candle.close < touch.low
+            if config.rejection_close_beyond_midpoint:
+                reaction = directional and beyond
+            else:
+                # Practical confirmation: a directional candle at/inside the
+                # zone or a displacement close beyond the touch candle is
+                # enough. No perfect rejection candle is required.
+                reaction = directional or displacement
+            if reaction:
                 rejection_ok = True
                 rejection_time = candle.close_time
                 break
@@ -115,11 +122,13 @@ def confirm_setup(
         )
     elif not rejection_ok:
         reasons.append(
-            "M5 touched the zone but produced no rejection/reaction candle; "
-            "a touch alone is not an entry"
+            "M5 touched the zone but produced neither a directional reaction "
+            "nor displacement; a touch alone is not an entry"
         )
-    else:
+    elif config.rejection_close_beyond_midpoint:
         reasons.append("M5 rejection/reaction confirmed at the zone")
+    else:
+        reasons.append("M5 directional reaction or displacement confirmed at the zone")
 
     micro_ref: Optional[str] = None
     if reached_zone and touch is not None:

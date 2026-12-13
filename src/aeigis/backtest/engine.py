@@ -15,6 +15,7 @@ inputs and models account equity, balance and fills.
 """
 from __future__ import annotations
 
+from bisect import bisect_right
 from collections import defaultdict
 from datetime import datetime
 from decimal import Decimal
@@ -54,6 +55,7 @@ def run_backtest(
     *,
     step: int = 1,
     warmup_bars: Optional[int] = None,
+    analysis_bars: Optional[int] = None,
     progress: Optional[Callable[[int, int, datetime], None]] = None,
     progress_every: int = 50,
 ) -> BacktestResult:
@@ -62,14 +64,19 @@ def run_backtest(
     ``step`` evaluates *new setups* every ``step`` M5 closes while still
     resolving stop/target exits on every close. ``warmup_bars`` trims each
     timeframe to a bounded history (M5 equivalent) before the run so
-    ``analyze`` never scans the entire supplied history. Both knobs are
-    deterministic. ``progress`` is called roughly every ``progress_every``
-    decision moments for long runs.
+    ``analyze`` never scans the entire supplied history. ``analysis_bars``
+    bounds the *trailing* history passed to each ``analyze`` call (M5
+    equivalent, resolved per timeframe) so a long replay stays linear; the
+    slice always ends at the current close, so no future candle is exposed.
+    All knobs are deterministic. ``progress`` is called roughly every
+    ``progress_every`` decision moments for long runs.
     """
     if step < 1:
         raise ValueError("step must be >= 1")
     if warmup_bars is not None and warmup_bars < 1:
         raise ValueError("warmup_bars must be >= 1")
+    if analysis_bars is not None and analysis_bars < 1:
+        raise ValueError("analysis_bars must be >= 1")
     if progress_every < 1:
         raise ValueError("progress_every must be >= 1")
     cfg = config or BacktestConfig()
@@ -80,6 +87,18 @@ def run_backtest(
         )
         dataset = MarketDataset(symbols=symbols, dataset_ref=dataset.dataset_ref)
     by_symbol = {item.symbol: item for item in symbols}
+    h4_closes = {
+        item.symbol: [candle.close_time for candle in item.h4] for item in symbols
+    }
+    m15_closes = {
+        item.symbol: [candle.close_time for candle in item.m15] for item in symbols
+    }
+    m5_closes = {
+        item.symbol: [candle.close_time for candle in item.m5] for item in symbols
+    }
+    analysis_h4 = max(180, analysis_bars // 48) if analysis_bars else None
+    analysis_m15 = max(400, analysis_bars // 3) if analysis_bars else None
+    analysis_m5 = analysis_bars
     execs = {
         item.symbol: ExecutionModel(
             item.spec,
@@ -143,11 +162,21 @@ def run_backtest(
             candle = m5_by_close[(symbol, moment)]
             last_price[symbol] = candle.close
 
-            if not closed_candles(item.h4, moment):
+            if analysis_bars is None:
+                h4_view, m15_view, m5_view = item.h4, item.m15, item.m5
+            else:
+                h4_end = bisect_right(h4_closes[symbol], moment)
+                m15_end = bisect_right(m15_closes[symbol], moment)
+                m5_end = bisect_right(m5_closes[symbol], moment)
+                h4_view = item.h4[max(0, h4_end - analysis_h4) : h4_end]
+                m15_view = item.m15[max(0, m15_end - analysis_m15) : m15_end]
+                m5_view = item.m5[max(0, m5_end - analysis_m5) : m5_end]
+
+            if not closed_candles(h4_view, moment):
                 continue
-            if not closed_candles(item.m15, moment):
+            if not closed_candles(m15_view, moment):
                 continue
-            if not closed_candles(item.m5, moment):
+            if not closed_candles(m5_view, moment):
                 continue
             if cfg.smc.require_trade_window:
                 allowed, _reason = within_trade_window(moment, cfg.smc)
@@ -162,9 +191,9 @@ def run_backtest(
             try:
                 bundle = analyze(
                     symbol,
-                    item.h4,
-                    item.m15,
-                    item.m5,
+                    h4_view,
+                    m15_view,
+                    m5_view,
                     cfg.smc,
                     as_of=moment,
                     spread_ok=spread_ok,
@@ -174,7 +203,7 @@ def run_backtest(
 
             proposal = build_proposal(
                 bundle,
-                closed_candles(item.m5, moment),
+                closed_candles(m5_view, moment),
                 cfg,
                 venue=item.venue,
             )

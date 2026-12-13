@@ -158,6 +158,40 @@ class RiskConfig(BaseModel):
             groups[name] = symbols
         return groups
 
+    @classmethod
+    def simple(cls, **overrides: object) -> "RiskConfig":
+        """Fixed-fractional profile for producing a measurable backtest sample.
+
+        It sizes every trade at ``risk_per_trade_pct`` of current equity, keeps
+        a per-trade stop, resets the daily loss budget at the UTC day boundary
+        (the backtester feeds ``realized_pnl_today`` from trade exits on the
+        current UTC date), and caps concurrent positions. The progressive
+        size-increase-after-loss lock and the hard consecutive-loss counter are
+        disabled; only a genuine martingale-style risk increase beyond the
+        engine's 20 percent tolerance is blocked. This is a backtesting profile,
+        not a relaxation of the live defaults.
+        """
+        values: dict[str, object] = {
+            "risk_per_trade_pct": Decimal("1.0"),
+            "max_daily_loss_pct": Decimal("6.0"),
+            "max_weekly_loss_pct": Decimal("20.0"),
+            "max_concurrent_positions": 3,
+            "min_rr": Decimal("1.5"),
+            "require_stop_loss": True,
+            "forbid_averaging_down": True,
+            "forbid_martingale": True,
+            "forbid_size_increase_after_losses": False,
+            "max_consecutive_losses": 1_000_000,
+            "max_drawdown_pct": Decimal("50.0"),
+            "max_total_exposure_pct": Decimal("5000"),
+            "min_liquidation_distance_multiple": Decimal("2"),
+            "margin_buffer_pct": Decimal("20"),
+            "trading_sessions": (),
+            "news_filter_enabled": False,
+        }
+        values.update(overrides)
+        return cls(**values)
+
     @model_validator(mode="after")
     def _validate_relationships(self) -> "RiskConfig":
         if not (Decimal("0") < self.risk_per_trade_pct <= Decimal("100")):

@@ -200,6 +200,44 @@ class SMCPresets:
         return SMCConfig(**values)
 
     @staticmethod
+    def tradeable(**overrides: object) -> SMCConfig:
+        """Higher-frequency core-SMC profile meant to actually fill trades.
+
+        It keeps only the structural core: H4 bias, an aligned M15 BOS and a
+        fresh unmitigated order block. Every stacked quality gate (liquidity
+        sweep, inducement, FVG inside the block, premium/discount location and
+        continuation preference) is off. The entry still needs price to return
+        to the order block inside a wide London/New York window, but a plain
+        directional reaction or displacement is enough (no perfect rejection
+        candle beyond the midpoint). Target stays 1:3 and the session filter
+        stays on. This exists to measure a tradeable sample, not to promise an
+        edge.
+        """
+        values: dict[str, object] = {
+            "swing_lookback": 1,
+            "displacement_threshold": 1.1,
+            "displacement_lookback": 10,
+            "ob_search_lookback": 20,
+            "ob_max_age_bars": 200,
+            "require_liquidity_sweep": False,
+            "require_inducement": False,
+            "require_fvg_in_ob": False,
+            "require_premium_discount_entry": False,
+            "fvg_or_premium": False,
+            "require_trade_window": True,
+            "trade_windows": ("08:00-13:00", "13:00-22:00"),
+            "trade_timezone_offset_minutes": TCR_TIMEZONE_OFFSET_MINUTES,
+            "target_r_multiple": 3.0,
+            "min_target_clearance": 0.0,
+            "ob_max_tests": 10,
+            "continuation_preference": False,
+            "rejection_close_beyond_midpoint": False,
+            "setup_ttl_bars": 120,
+        }
+        values.update(overrides)
+        return SMCConfig(**values)
+
+    @staticmethod
     def legacy(**overrides: object) -> SMCConfig:
         values: dict[str, object] = {
             "require_liquidity_sweep": False,
