@@ -4,7 +4,7 @@ from __future__ import annotations
 from decimal import Decimal
 
 from aeigis.backtest import run_backtest
-from aeigis.backtest.config import BacktestConfig
+from aeigis.backtest.config import BacktestConfig, ExecutionConfig, StopMode
 from aeigis.risk import RiskConfig
 from aeigis.smc.config import SMCPresets
 from tests.unit.backtest_fixtures import WIN_ROWS, signal_dataset
@@ -26,7 +26,9 @@ def test_tradeable_preset_uses_core_smc_and_simple_risk() -> None:
     assert smc.rejection_close_beyond_midpoint is False
     assert isinstance(config.risk, RiskConfig)
     assert config.risk.forbid_size_increase_after_losses is False
-    assert config.execution.reward_multiple == Decimal("3.0")
+    assert config.execution.stop_mode is StopMode.STRUCTURE
+    assert config.execution.reward_multiple == Decimal("2.0")
+    assert config.execution.breakeven_at_r == Decimal("1.0")
 
 
 def test_tradeable_preset_produces_a_trade_on_the_fixture() -> None:
@@ -48,6 +50,12 @@ def test_tradeable_preset_is_deterministic() -> None:
 def test_tradeable_preset_factory_matches_named_preset() -> None:
     factory = BacktestConfig.tradeable()
     named = BacktestConfig.tcr(
-        smc=SMCPresets.tradeable(), risk=RiskConfig.simple()
+        smc=SMCPresets.tradeable(),
+        risk=RiskConfig.simple(),
+        execution=ExecutionConfig(
+            reward_multiple=Decimal("2.0"),
+            stop_mode=StopMode.STRUCTURE,
+            breakeven_at_r=Decimal("1.0"),
+        ),
     )
     assert factory.config_hash == named.config_hash

@@ -4,7 +4,7 @@ Reuses the production SMC coordinator and risk engine; adds realistic fills,
 account/equity simulation, walk-forward splits, metrics and reproducible
 JSON/Markdown reports. No live execution and no UI.
 """
-from aeigis.backtest.config import BacktestConfig, ExecutionConfig, TieBreak
+from aeigis.backtest.config import BacktestConfig, ExecutionConfig, StopMode, TieBreak
 from aeigis.backtest.engine import ENGINE_VERSION, run_backtest
 from aeigis.backtest.execution import (
     ExecutionModel,
@@ -69,6 +69,7 @@ __all__ = [
     "SessionTag",
     "SymbolData",
     "TieBreak",
+    "StopMode",
     "TradeProposal",
     "TradeStats",
     "WalkForwardWindow",

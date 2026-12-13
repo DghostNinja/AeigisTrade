@@ -228,7 +228,11 @@ def close_trade(
         volume=trade.volume,
         entry_price=trade.entry_price,
         raw_entry_price=trade.raw_entry_price,
-        stop_loss=trade.stop_loss,
+        stop_loss=(
+            trade.initial_stop_loss
+            if trade.initial_stop_loss is not None
+            else trade.stop_loss
+        ),
         take_profit=trade.take_profit,
         entry_time=trade.entry_time,
         exit_time=exit_time,
@@ -284,6 +288,7 @@ def open_from_fill(
         regime=proposal.regime,
         spread=model.spread,
         slippage=model.slippage,
+        initial_stop_loss=proposal.stop_loss,
     )
     trade.risk_amount = monetary_risk(trade, model)
     return trade

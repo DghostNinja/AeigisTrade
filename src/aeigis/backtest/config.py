@@ -25,6 +25,19 @@ class TieBreak(str, Enum):
     TP_FIRST = "TP_FIRST"
 
 
+class StopMode(str, Enum):
+    """Where the protective stop is placed relative to the setup.
+
+    ``OB_EDGE`` places the stop just beyond the order-block edge, which is the
+    original behaviour but is easily wicked through. ``STRUCTURE`` places it
+    beyond the swing that anchors the setup, plus an ATR buffer, so normal
+    retest wicks do not stop the trade out.
+    """
+
+    OB_EDGE = "ob_edge"
+    STRUCTURE = "structure"
+
+
 class ExecutionConfig(BaseModel):
     """Execution realism knobs (spread, slippage, commission, partial fills)."""
 
@@ -40,6 +53,10 @@ class ExecutionConfig(BaseModel):
     swap_rollover_hour_utc: int = 21
     reward_multiple: Decimal = Decimal("3.0")
     sl_buffer: Decimal = Decimal("0")
+    stop_mode: StopMode = StopMode.OB_EDGE
+    structure_stop_atr_multiple: Decimal = Decimal("0.5")
+    structure_stop_atr_bars: int = Field(default=14, ge=1)
+    breakeven_at_r: Optional[Decimal] = None
     tie_break: TieBreak = TieBreak.SL_FIRST
     partial_fill_fraction: Optional[Decimal] = None
     max_spread: Optional[Decimal] = None
@@ -48,6 +65,8 @@ class ExecutionConfig(BaseModel):
         "slippage_per_side",
         "reward_multiple",
         "sl_buffer",
+        "structure_stop_atr_multiple",
+        "breakeven_at_r",
         "partial_fill_fraction",
         "max_spread",
         mode="before",
@@ -76,6 +95,10 @@ class ExecutionConfig(BaseModel):
             raise ValueError("reward_multiple must be > 0")
         if self.sl_buffer < 0:
             raise ValueError("sl_buffer must be >= 0")
+        if self.structure_stop_atr_multiple < 0:
+            raise ValueError("structure_stop_atr_multiple must be >= 0")
+        if self.breakeven_at_r is not None and self.breakeven_at_r <= 0:
+            raise ValueError("breakeven_at_r must be > 0 when set")
         if self.partial_fill_fraction is not None and not (
             Decimal("0") < self.partial_fill_fraction <= Decimal("1")
         ):
@@ -137,12 +160,22 @@ class BacktestConfig(BaseModel):
         initial_balance: Decimal = Decimal("10000"),
         **overrides: object,
     ) -> "BacktestConfig":
-        """Higher-frequency core-SMC preset with the simple risk profile."""
+        """Higher-frequency core-SMC preset with the simple risk profile.
+
+        The default exit anchors the stop beyond setup structure (plus an ATR
+        buffer) and uses a 2R target with a breakeven stop at +1R. A 3R target
+        with a stop at the order-block edge is still reachable by overriding
+        ``execution``.
+        """
         values: dict[str, object] = {
             "initial_balance": initial_balance,
             "smc": SMCPresets.tradeable(),
             "risk": RiskConfig.simple(),
-            "execution": ExecutionConfig(reward_multiple=Decimal("3.0")),
+            "execution": ExecutionConfig(
+                reward_multiple=Decimal("2.0"),
+                stop_mode=StopMode.STRUCTURE,
+                breakeven_at_r=Decimal("1.0"),
+            ),
         }
         values.update(overrides)
         return cls(**values)

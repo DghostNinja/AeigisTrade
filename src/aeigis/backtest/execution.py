@@ -195,6 +195,7 @@ class ExecutionModel:
             tp_hit = candle.low <= trade.take_profit
 
         if not sl_hit and not tp_hit:
+            self._maybe_arm_breakeven(trade, candle)
             return None
 
         if sl_hit and tp_hit:
@@ -213,6 +214,41 @@ class ExecutionModel:
         return self._target_exit(
             trade, candle, gap_fill=self._target_gapped(trade, candle)
         )
+
+    def _maybe_arm_breakeven(self, trade: OpenTrade, candle: Candle) -> None:
+        """Move the stop to entry once price has moved ``breakeven_at_r`` in favour.
+
+        The check runs only after a candle closes without touching the stop or
+        target, so a same-bar spike and reversal is never credited. The move is
+        one-shot and only ever tightens the stop.
+        """
+        trigger_r = self.config.breakeven_at_r
+        if trigger_r is None or trade.breakeven_armed:
+            return
+        initial_stop = (
+            trade.initial_stop_loss
+            if trade.initial_stop_loss is not None
+            else trade.stop_loss
+        )
+        if trade.side is Side.LONG:
+            risk = trade.entry_price - initial_stop
+            if risk <= ZERO:
+                return
+            if candle.high < trade.entry_price + trigger_r * risk:
+                return
+            if trade.entry_price > trade.stop_loss:
+                trade.stop_loss = trade.entry_price
+            trade.breakeven_armed = True
+            return
+
+        risk = initial_stop - trade.entry_price
+        if risk <= ZERO:
+            return
+        if candle.low > trade.entry_price - trigger_r * risk:
+            return
+        if trade.entry_price < trade.stop_loss:
+            trade.stop_loss = trade.entry_price
+        trade.breakeven_armed = True
 
     @staticmethod
     def _target_gapped(trade: OpenTrade, candle: Candle) -> bool:

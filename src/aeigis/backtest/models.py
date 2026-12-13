@@ -45,6 +45,8 @@ class OpenTrade:
     regime: str
     spread: Decimal
     slippage: Decimal
+    initial_stop_loss: Optional[Decimal] = None
+    breakeven_armed: bool = False
 
 
 @dataclass(frozen=True)
