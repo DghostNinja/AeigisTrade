@@ -19,6 +19,7 @@ from datetime import datetime, timedelta
 from decimal import Decimal
 from typing import Optional, Sequence
 
+from aeigis.contracts.market import Candle
 from aeigis.smc.config import SMCConfig, _parse_window
 from aeigis.smc.enums import Direction, PremiumDiscount, StructureKind, SwingKind
 from aeigis.smc.models import (
@@ -43,6 +44,15 @@ class InducementInfo:
     level: Decimal
     time: datetime
     index: int
+
+
+@dataclass(frozen=True)
+class SpdInfo:
+    zone: PremiumDiscount
+    equilibrium: Decimal
+    range_high: Decimal
+    range_low: Decimal
+    price: Decimal
 
 
 def local_minute_of_day(moment: datetime, config: SMCConfig) -> int:
@@ -85,6 +95,47 @@ def premium_discount_ok(
     if direction is Direction.BULLISH:
         return zone is PremiumDiscount.DISCOUNT
     return zone is PremiumDiscount.PREMIUM
+
+
+def entry_spd(
+    candles: Sequence[Candle],
+    direction: Direction,
+    config: SMCConfig,
+) -> tuple[bool, Optional[SpdInfo]]:
+    """Entry-time Sell Premium / Buy Discount check on the M5 dealing range.
+
+    The dealing range is the high/low of the last ``spd_lookback`` closed M5
+    candles. The current M5 close must sit in discount (below equilibrium) for
+    a buy or premium (above equilibrium) for a sell. When the gate is off this
+    returns ``(True, None)`` so it never affects the existing profiles.
+    """
+    if not config.require_spd:
+        return True, None
+    window = list(candles[-config.spd_lookback :])
+    if len(window) < 2:
+        return False, None
+    range_high = max(candle.high for candle in window)
+    range_low = min(candle.low for candle in window)
+    equilibrium = (range_high + range_low) / Decimal("2")
+    price = window[-1].close
+    if price > equilibrium:
+        zone = PremiumDiscount.PREMIUM
+    elif price < equilibrium:
+        zone = PremiumDiscount.DISCOUNT
+    else:
+        zone = PremiumDiscount.EQUILIBRIUM
+    allowed = (
+        direction is Direction.BULLISH and zone is PremiumDiscount.DISCOUNT
+    ) or (
+        direction is Direction.BEARISH and zone is PremiumDiscount.PREMIUM
+    )
+    return allowed, SpdInfo(
+        zone=zone,
+        equilibrium=equilibrium,
+        range_high=range_high,
+        range_low=range_low,
+        price=price,
+    )
 
 
 def find_liquidity_sweep(
@@ -143,7 +194,7 @@ def find_inducement(
     most recent minor swing low. The level is exposed on the setup so the entry
     can be anchored to the IDM rather than to the first reversal BOS.
     """
-    if not config.require_inducement:
+    if not (config.require_inducement or config.require_idm):
         return None
     want = SwingKind.HIGH if direction is Direction.BULLISH else SwingKind.LOW
     lower = max(ob.formed_index + 1, event.break_index - config.inducement_lookback)

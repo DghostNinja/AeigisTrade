@@ -261,6 +261,8 @@ def run_live_tcr_backtest(
         )
     elif preset == "tradeable":
         config = BacktestConfig.tradeable(initial_balance=balance)
+    elif preset == "tradeable_quality":
+        config = BacktestConfig.tradeable_quality(initial_balance=balance)
     elif preset == "legacy":
         from aeigis.risk.config import RiskConfig
         from aeigis.smc.config import SMCPresets
@@ -275,7 +277,8 @@ def run_live_tcr_backtest(
         )
     else:
         raise ValueError(
-            "preset must be one of tcr, tcr_tuned, baseline, tradeable, legacy"
+            "preset must be one of tcr, tcr_tuned, baseline, tradeable, "
+            "tradeable_quality, legacy"
         )
     result, summary = run_tcr_backtest(
         dataset,

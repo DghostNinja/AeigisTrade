@@ -198,6 +198,9 @@ class Confirmation:
     evaluated_at: datetime
     reasons: tuple[str, ...]
     trade_window_ok: bool = True
+    spd_ok: bool = True
+    spd_zone: Optional[str] = None
+    spd_equilibrium: Optional[Decimal] = None
 
 
 @dataclass(frozen=True)

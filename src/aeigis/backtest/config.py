@@ -180,6 +180,33 @@ class BacktestConfig(BaseModel):
         values.update(overrides)
         return cls(**values)
 
+    @classmethod
+    def tradeable_quality(
+        cls,
+        *,
+        initial_balance: Decimal = Decimal("10000"),
+        **overrides: object,
+    ) -> "BacktestConfig":
+        """Tradeable preset plus the optional entry-quality filters.
+
+        Uses the same structure stop, breakeven-at-1R and 2R target as
+        :meth:`tradeable`; only the SMC entry-quality gates differ (SPD and an
+        FVG inside the order block by default). This keeps the A/B comparison
+        honest: exits and risk are identical, only entries are filtered.
+        """
+        values: dict[str, object] = {
+            "initial_balance": initial_balance,
+            "smc": SMCPresets.tradeable_quality(),
+            "risk": RiskConfig.simple(),
+            "execution": ExecutionConfig(
+                reward_multiple=Decimal("2.0"),
+                stop_mode=StopMode.STRUCTURE,
+                breakeven_at_r=Decimal("1.0"),
+            ),
+        }
+        values.update(overrides)
+        return cls(**values)
+
     @property
     def smc_config_hash(self) -> str:
         return self.smc.config_hash

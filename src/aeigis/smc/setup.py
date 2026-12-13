@@ -103,6 +103,13 @@ def identify_setup(
             f"order block tested {ob.tested_count} times, limit "
             f"{config.ob_max_tests}"
         )
+    if config.min_displacement_boost > 0.0:
+        required = config.displacement_threshold + config.min_displacement_boost
+        if ob.displacement_ratio < required:
+            invalid_reasons.append(
+                f"displacement ratio {ob.displacement_ratio:.4f} below boosted "
+                f"threshold {required:g}"
+            )
     if as_of > valid_until:
         invalid_reasons.append("setup ttl expired")
 
@@ -151,7 +158,7 @@ def identify_setup(
     elif sweep is not None:
         reasons.append(f"Liquidity sweep of {sweep.level} (not required)")
 
-    if config.require_inducement:
+    if config.require_inducement or config.require_idm:
         if inducement is not None:
             reasons.append(
                 f"Inducement/IDM at {inducement.level} "

@@ -62,7 +62,14 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--preset",
-        choices=("tcr", "tcr_tuned", "baseline", "tradeable", "legacy"),
+        choices=(
+            "tcr",
+            "tcr_tuned",
+            "baseline",
+            "tradeable",
+            "tradeable_quality",
+            "legacy",
+        ),
         default="tcr",
         help="Strategy preset (default tcr).",
     )

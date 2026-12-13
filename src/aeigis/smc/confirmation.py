@@ -16,7 +16,7 @@ from aeigis.smc.enums import Direction, OBStatus
 from aeigis.smc.models import Confirmation, OrderBlock, SetupCandidate
 from aeigis.smc.order_blocks import update_ob_lifecycle
 from aeigis.smc.structure import detect_structure_from_closed
-from aeigis.smc.tcr import within_trade_window
+from aeigis.smc.tcr import entry_spd, within_trade_window
 from aeigis.smc.utils import average_range_float, closed_candles
 
 
@@ -72,6 +72,29 @@ def confirm_setup(
         )
 
     m5_closed = closed_candles(m5_candles, as_of)
+    spd_ok, spd = entry_spd(m5_closed, setup.direction, config)
+    if config.require_spd:
+        required_zone = (
+            "discount"
+            if setup.direction is Direction.BULLISH
+            else "premium"
+        )
+        if spd is None:
+            reasons.append(
+                "SPD filter failed: not enough closed M5 candles to build a "
+                "dealing range"
+            )
+        elif spd_ok:
+            reasons.append(
+                f"SPD {spd.zone.value.lower()} entry ({setup.direction.value.lower()}) "
+                f"at {spd.price} versus equilibrium {spd.equilibrium}"
+            )
+        else:
+            reasons.append(
+                f"SPD filter: {setup.direction.value.lower()} entry requires M5 "
+                f"{required_zone} but price {spd.price} is "
+                f"{spd.zone.value.lower()} (equilibrium {spd.equilibrium})"
+            )
     window = [c for c in m5_closed if c.open_time >= setup.bos_break_time]
     zone_low = setup.ob_low
     zone_high = setup.ob_high
@@ -162,6 +185,7 @@ def confirm_setup(
         and volatility_ok
         and micro_ok
         and window_ok
+        and spd_ok
     )
 
     return Confirmation(
@@ -179,4 +203,7 @@ def confirm_setup(
         evaluated_at=as_of,
         reasons=tuple(reasons),
         trade_window_ok=window_ok,
+        spd_ok=spd_ok,
+        spd_zone=spd.zone.value if spd is not None else None,
+        spd_equilibrium=spd.equilibrium if spd is not None else None,
     )

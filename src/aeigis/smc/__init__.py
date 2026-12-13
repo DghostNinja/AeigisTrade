@@ -56,8 +56,10 @@ from aeigis.smc.serialization import canonical_json, stable_hash
 from aeigis.smc.setup import identify_setup
 from aeigis.smc.tcr import (
     InducementInfo,
+    SpdInfo,
     SweepInfo,
     continuation_ok,
+    entry_spd,
     find_inducement,
     find_liquidity_sweep,
     next_zone_clearance,
@@ -115,7 +117,9 @@ __all__ = [
     "identify_setup",
     "InducementInfo",
     "SweepInfo",
+    "SpdInfo",
     "continuation_ok",
+    "entry_spd",
     "find_inducement",
     "find_liquidity_sweep",
     "next_zone_clearance",

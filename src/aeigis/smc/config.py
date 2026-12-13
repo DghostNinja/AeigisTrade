@@ -51,6 +51,10 @@ class SMCConfig(BaseModel):
     swing_lookback: int = Field(default=2, ge=1)
     displacement_threshold: float = Field(default=1.5, gt=0.0)
     displacement_lookback: int = Field(default=10, ge=1)
+    # Optional entry-quality boost: reject a setup unless the order block's
+    # displacement ratio clears ``displacement_threshold + this`` (0 keeps the
+    # base threshold). Used by SMCPresets.tradeable_quality().
+    min_displacement_boost: float = Field(default=0.0, ge=0.0)
     ob_search_lookback: int = Field(default=20, ge=1)
     ob_max_age_bars: int = Field(default=100, ge=1)
     ob_definition: OBDefinition = OBDefinition.WICK
@@ -74,9 +78,16 @@ class SMCConfig(BaseModel):
     require_liquidity_sweep: bool = True
     liquidity_sweep_lookback: int = Field(default=20, ge=1)
     require_inducement: bool = True
+    # Optional entry-quality alias for the IDM gate. Set when a profile wants
+    # inducement required without using the legacy ``require_inducement`` flag.
+    require_idm: bool = False
     inducement_lookback: int = Field(default=20, ge=1)
     require_fvg_in_ob: bool = True
     require_premium_discount_entry: bool = True
+    # Optional entry-quality gate: at the M5 entry require price in discount
+    # for buys / premium for sells relative to the recent M5 dealing range.
+    require_spd: bool = False
+    spd_lookback: int = Field(default=50, ge=2)
     fvg_or_premium: bool = False
     require_trade_window: bool = True
     trade_windows: tuple[str, ...] = TCR_TRADE_WINDOWS
@@ -233,6 +244,54 @@ class SMCPresets:
             "continuation_preference": False,
             "rejection_close_beyond_midpoint": False,
             "setup_ttl_bars": 120,
+        }
+        values.update(overrides)
+        return SMCConfig(**values)
+
+    @staticmethod
+    def tradeable_quality(**overrides: object) -> SMCConfig:
+        """Tradeable core plus optional entry-quality filters.
+
+        Builds on :meth:`tradeable` (same core SMC and session window) and adds
+        three independently switchable entry-quality gates:
+
+        * ``require_spd`` rejects an M5 entry that is not in discount for buys
+          or premium for sells relative to the recent M5 dealing range (Sell
+          Premium, Buy Discount).
+        * ``require_fvg_in_ob`` rejects an order block that does not contain an
+          unfilled fair value gap / imbalance.
+        * ``require_idm`` rejects a setup with no inducement (IDM/mitigation
+          block) preceding the entry.
+        * ``min_displacement_boost`` optionally raises the displacement ratio a
+          setup's order block must clear.
+
+        The A/B comparison uses ``require_spd`` plus ``require_fvg_in_ob`` by
+        default. Every filter can be overridden per call.
+        """
+        values: dict[str, object] = {
+            "swing_lookback": 1,
+            "displacement_threshold": 1.1,
+            "displacement_lookback": 10,
+            "ob_search_lookback": 20,
+            "ob_max_age_bars": 200,
+            "require_liquidity_sweep": False,
+            "require_inducement": False,
+            "require_idm": False,
+            "require_fvg_in_ob": True,
+            "require_premium_discount_entry": False,
+            "require_spd": True,
+            "spd_lookback": 50,
+            "fvg_or_premium": False,
+            "require_trade_window": True,
+            "trade_windows": ("08:00-13:00", "13:00-22:00"),
+            "trade_timezone_offset_minutes": TCR_TIMEZONE_OFFSET_MINUTES,
+            "target_r_multiple": 3.0,
+            "min_target_clearance": 0.0,
+            "ob_max_tests": 10,
+            "continuation_preference": False,
+            "rejection_close_beyond_midpoint": False,
+            "setup_ttl_bars": 120,
+            "min_displacement_boost": 0.0,
         }
         values.update(overrides)
         return SMCConfig(**values)
