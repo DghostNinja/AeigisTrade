@@ -100,10 +100,10 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--preset",
         choices=PRESET_NAMES,
-        default="tradeable",
+        default="tradeable_tcr_hours",
         help=(
-            "Strategy preset (default: tradeable, the config measured on 180 "
-            "days). Live evidence and live alerts use the same preset."
+            "Strategy preset (default: tradeable_tcr_hours, the tradeable core on "
+            "the playbook entry windows). Live evidence and live alerts share it."
         ),
     )
     return parser

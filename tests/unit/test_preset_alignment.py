@@ -79,10 +79,11 @@ def test_tcr_hours_preset_restores_the_playbook_windows():
     assert config.execution == BacktestConfig.for_preset("tradeable").execution
 
 
-def test_analyst_defaults_to_the_tradeable_preset(tmp_path):
+def test_analyst_defaults_to_the_playbook_hours_preset(tmp_path):
     monitor = _monitor(tmp_path)
-    assert monitor.preset_config.smc == SMCPresets.tradeable()
-    assert monitor.smc_config == SMCPresets.tradeable()
+    assert monitor.preset_config.smc == SMCPresets.tradeable_tcr_hours()
+    assert monitor.smc_config == SMCPresets.tradeable_tcr_hours()
+    assert monitor.smc_config.trade_windows == ("08:00-10:00", "13:00-15:00")
 
 
 def test_analyst_plan_config_keeps_preset_exits_and_analyst_risk(tmp_path):

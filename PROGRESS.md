@@ -493,3 +493,28 @@ and hid the four it does. `DEFAULT_CHART_SYMBOLS` is now derived from the analys
 watchlist through `from_deriv_symbol`, with the four traded pairs as a fallback.
 Verified live: the payload lists EUR/GBP, GBP/USD, USD/CAD, BTC/USD and
 `/api/candles` returns bars for all four (296, 296, 296, 500).
+
+### Playbook-hours replay result, and live default switched — DONE
+
+180 days, `tradeable_tcr_hours`, four instruments, guarded data (complete, all
+four symbols traded):
+
+| config | trades | win | PF | avg R | net | max DD | positive months |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| tradeable (08:00-13:00, 13:00-22:00 local) | 164 | 28.7% | 1.02 | +0.020 | +2.08% | 12.2% | 3/7 |
+| tradeable_tcr_hours (08:00-10:00, 13:00-15:00 local) | 87 | 33.3% | 1.26 | +0.131 | +11.74% | 6.8% | 3/7 |
+
+Every instrument positive under the playbook hours: BTC PF 1.24, EURGBP 1.52,
+USDCAD 1.38, GBPUSD 1.03. Sessions all positive: ASIA +765, NEW_YORK +363,
+LONDON +46. Frequency 3.4 trades per week.
+
+Honest caveat: the six month total is one month. July is +1,007 of the +1,174;
+without it the other six months are +167, which is flat. So this is the best
+configuration measured so far and it matches the trader's own rules, but it is
+not yet evidence of an edge.
+
+Live default preset is now `tradeable_tcr_hours` for the analyst and the evidence
+recorder (env `AEIGIS_SMC_PRESET` still overrides, `tradeable` restores the wide
+window). Loops restarted on it.
+
+**Test results:** full suite **796 passed, 9 skipped**.

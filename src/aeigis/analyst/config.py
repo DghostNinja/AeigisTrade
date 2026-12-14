@@ -154,7 +154,7 @@ class AnalystConfig:
     freshness_max_age_periods: int = 3
     freshness_tolerance: float = 2.0
     ignore_market_gate: bool = False
-    smc_preset: str = "tradeable"
+    smc_preset: str = "tradeable_tcr_hours"
     news_filter_enabled: bool = False
     news_window_minutes: int = 30
     news_min_impact: str = "High"
@@ -274,7 +274,7 @@ def load_analyst_config(
         ignore_market_gate=_boolean(
             values, "AEIGIS_IGNORE_MARKET_GATE", False
         ),
-        smc_preset=(_env(values, "AEIGIS_SMC_PRESET", "tradeable") or "tradeable").lower(),
+        smc_preset=(_env(values, "AEIGIS_SMC_PRESET", "tradeable_tcr_hours") or "tradeable_tcr_hours").lower(),
         news_filter_enabled=_boolean(values, "NEWS_FILTER_ENABLED", False),
         news_window_minutes=_integer(values, "NEWS_WINDOW_MINUTES", 30),
         news_min_impact=(_env(values, "NEWS_MIN_IMPACT", "High") or "High").title(),
