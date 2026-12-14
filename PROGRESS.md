@@ -436,3 +436,26 @@ Gold can still be tested explicitly with `--symbol frxXAUUSD`; it is excluded by
 default, not removed from the code.
 
 **Test results:** full suite **791 passed, 8 skipped**.
+
+### Fail-open data fetch fixed — DONE
+
+The 180 day no-Gold run produced a report with `frxGBPUSD` missing entirely
+(0 trades) and every other symbol's trade count roughly halved. That cannot be
+caused by removing Gold: `config_hash` was identical. Cause: `_fetch_history`
+pages backwards and stops on the first empty page or `DataUnavailableError`, so
+a venue hiccup returned a truncated series and the backtest quietly ran on
+partial data with nothing in the report to say so.
+
+- `forward/live.py`: new `_require_coverage` guard. `_fetch_history`,
+  `fetch_symbol_data` and `fetch_dataset` accept `min_coverage`; above zero a
+  short series raises `DataUnavailableError` naming the symbol, timeframe and
+  counts.
+- `backtest/tcr_runner.py`: research runs pass `min_coverage=0.9`, so an
+  incomplete fetch aborts the run instead of shrinking the sample. Live loops
+  keep the lenient default (a transient must not kill the recorder).
+- Verified the data path is healthy for the symbol that vanished: a 60 day
+  GBPUSD-only replay produced 14 trades (PF 0.72, -244.95), so that report was a
+  data artifact, not a strategy result.
+
+**Test results:** full suite **795 passed, 8 skipped** (new
+`tests/unit/test_data_coverage.py`).

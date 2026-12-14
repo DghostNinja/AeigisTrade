@@ -139,6 +139,34 @@ def _clean_series(
     return tuple(bucket[key] for key in sorted(bucket))
 
 
+def _require_coverage(
+    ordered: Sequence,
+    *,
+    symbol: str,
+    timeframe: Timeframe,
+    count: int,
+    min_coverage: float,
+) -> None:
+    """Fail loudly when a fetch silently returned a truncated series.
+
+    Paging walks backwards and stops on the first empty page or
+    ``DataUnavailableError``, so a transient venue hiccup used to hand back a
+    short series. A backtest then quietly ran on partial data: one instrument
+    produced zero trades and every other count changed, and nothing in the report
+    said so. Research runs pass ``min_coverage`` close to 1 so that can no longer
+    happen unnoticed.
+    """
+    if min_coverage <= 0:
+        return
+    required = int(count * float(min_coverage))
+    if len(ordered) < required:
+        raise DataUnavailableError(
+            f"{symbol} {timeframe.value}: only {len(ordered)} of {count} closed "
+            f"candles available (minimum {required}); refusing to run on a "
+            "truncated series"
+        )
+
+
 def _fetch_history(
     adapter,
     symbol: str,
@@ -147,13 +175,15 @@ def _fetch_history(
     *,
     page_size: int,
     max_pages: int = 60,
+    min_coverage: float = 0.0,
 ) -> tuple:
     """Fetch ``count`` closed candles, paging backwards when needed.
 
     Deriv caps a single response at roughly 2,000 points, so a request for a
     deeper window must walk backwards with ``end``. Each page is de-duplicated
     and cleaned; the newest ``count`` aligned bars are returned. Nothing is
-    interpolated or fabricated.
+    interpolated or fabricated. With ``min_coverage`` above zero a short series
+    raises instead of being returned.
     """
     count = max(1, int(count))
     page_size = max(1, min(int(page_size), count))
@@ -161,7 +191,15 @@ def _fetch_history(
         raw = adapter.get_candles(
             symbol, timeframe, count=count, include_forming=False
         )
-        return _clean_series(raw, timeframe)[-count:]
+        cleaned = _clean_series(raw, timeframe)[-count:]
+        _require_coverage(
+            cleaned,
+            symbol=symbol,
+            timeframe=timeframe,
+            count=count,
+            min_coverage=min_coverage,
+        )
+        return cleaned
 
     collected: dict[datetime, object] = {}
     end: Optional[datetime] = None
@@ -191,12 +229,21 @@ def _fetch_history(
         if len(collected) >= count:
             break
     ordered = [collected[key] for key in sorted(collected)]
+    _require_coverage(
+        ordered,
+        symbol=symbol,
+        timeframe=timeframe,
+        count=count,
+        min_coverage=min_coverage,
+    )
     return tuple(ordered[-count:])
 
 
 def fetch_symbol_data(
     adapter,
     data_config: LiveDataConfig,
+    *,
+    min_coverage: float = 0.0,
 ) -> SymbolData:
     """Fetch recent closed H4/M15/M5 candles plus a verified symbol spec."""
     symbol = data_config.symbol
@@ -211,6 +258,7 @@ def fetch_symbol_data(
         Timeframe.H4,
         data_config.h4_count,
         page_size=data_config.page_size,
+        min_coverage=min_coverage,
     )
     m15 = _fetch_history(
         adapter,
@@ -218,6 +266,7 @@ def fetch_symbol_data(
         Timeframe.M15,
         data_config.m15_count,
         page_size=data_config.page_size,
+        min_coverage=min_coverage,
     )
     m5 = _fetch_history(
         adapter,
@@ -225,6 +274,7 @@ def fetch_symbol_data(
         Timeframe.M5,
         data_config.m5_count,
         page_size=data_config.page_size,
+        min_coverage=min_coverage,
     )
     spread = None
     try:
@@ -250,12 +300,16 @@ def fetch_dataset(
     data_configs: Sequence[LiveDataConfig],
     *,
     dataset_ref: Optional[str] = None,
+    min_coverage: float = 0.0,
 ) -> MarketDataset:
     """Fetch a multi-symbol closed-candle dataset from one market-data adapter."""
     configs = tuple(data_configs)
     if not configs:
         raise ValueError("at least one LiveDataConfig is required")
-    items = tuple(fetch_symbol_data(adapter, config) for config in configs)
+    items = tuple(
+        fetch_symbol_data(adapter, config, min_coverage=min_coverage)
+        for config in configs
+    )
     ref = dataset_ref or (
         f"live:{adapter.venue.value}:"
         + ",".join(sorted(item.symbol for item in items))

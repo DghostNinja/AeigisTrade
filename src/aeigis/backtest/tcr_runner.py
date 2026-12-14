@@ -73,6 +73,10 @@ def fetch_tcr_dataset(
             f"tcr-deriv:{days}d:"
             + ",".join(sorted(str(symbol) for symbol in symbols))
         ),
+        # A truncated fetch used to shrink the sample silently: one instrument
+        # dropped out and every other trade count changed, with nothing in the
+        # report to say so. Research runs must be complete or fail.
+        min_coverage=0.9,
     )
 
 
