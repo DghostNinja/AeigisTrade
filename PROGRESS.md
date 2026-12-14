@@ -544,3 +544,23 @@ python -m aeigis.explain --symbol frxGBPUSD --at "2026-12-11 13:30"
   visible without guessing.
 
 **Test results:** 5 new tests for time parsing and symbol handling.
+
+### Repository layout: everything Aeigis lives inside AeigisTrade
+
+Run logs, screenshots and local tool installs had drifted into the parent
+`Test/` folder during debugging. They now live inside the repo and are ignored by
+git:
+
+- `logs/` — every run log (analyst, evidence, backtests, cloudflared, MT5)
+- `screens/` — dashboard screenshots used for visual checks
+- `tools/mt5/` — portable Wine, the MT5 prefix and the launcher (about 2.2 GB,
+  never committed)
+
+`.gitignore` gained `logs/`, `screens/`, `tools/`.
+
+`AeigisDash` was not a separate application. `git worktree list` showed it as a
+second checkout of THIS repository on the merged branch
+`phase9/dashboard-redesign` (commit add9a32, already in main via 782e3db). Its
+only unique file was `preview.html`, a rendered dashboard snapshot that can be
+regenerated at any time. The worktree was removed and pruned; nothing tracked was
+lost.
