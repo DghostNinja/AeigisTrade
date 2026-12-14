@@ -238,39 +238,9 @@ def run_live_tcr_backtest(
     dataset = fetch_tcr_dataset(
         adapter, symbols=symbols, days=days, warmup_days=warmup_days
     )
-    if preset == "tcr":
-        config = BacktestConfig.tcr(initial_balance=balance)
-    elif preset == "tcr_tuned":
-        from aeigis.risk.config import RiskConfig
-        from aeigis.smc.config import SMCPresets
-
-        config = BacktestConfig.tcr(
-            initial_balance=balance,
-            smc=SMCPresets.tcr_tuned(),
-            risk=RiskConfig(
-                risk_per_trade_pct=Decimal("1.5"),
-                max_total_exposure_pct=Decimal("5000"),
-                max_daily_loss_pct=Decimal("5"),
-            ),
-        )
-    elif preset == "baseline":
-        from aeigis.risk.config import RiskConfig
-        from aeigis.smc.config import SMCPresets
-
-        config = BacktestConfig.tcr(
-            initial_balance=balance,
-            smc=SMCPresets.baseline(),
-            risk=RiskConfig(
-                risk_per_trade_pct=Decimal("1.5"),
-                max_total_exposure_pct=Decimal("5000"),
-                max_daily_loss_pct=Decimal("5"),
-            ),
-        )
-    elif preset == "tradeable":
-        config = BacktestConfig.tradeable(initial_balance=balance)
-    elif preset == "tradeable_quality":
-        config = BacktestConfig.tradeable_quality(initial_balance=balance)
-    elif preset == "legacy":
+    if preset == "legacy":
+        # The legacy profile predates the preset registry and keeps its own risk
+        # and target, so it stays explicit here.
         from aeigis.risk.config import RiskConfig
         from aeigis.smc.config import SMCPresets
 
@@ -283,10 +253,9 @@ def run_live_tcr_backtest(
             ),
         )
     else:
-        raise ValueError(
-            "preset must be one of tcr, tcr_tuned, baseline, tradeable, "
-            "tradeable_quality, legacy"
-        )
+        # One mapping for every other name. A second hand-written chain here is
+        # what made a new preset pass the CLI and then die at run time.
+        config = BacktestConfig.for_preset(preset, initial_balance=balance)
     result, summary = run_tcr_backtest(
         dataset,
         config,

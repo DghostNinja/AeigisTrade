@@ -19,6 +19,7 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Optional, Sequence
 
+from aeigis.backtest.config import PRESET_NAMES
 from aeigis.backtest.tcr_runner import (
     DEFAULT_ANALYSIS_BARS,
     DEFAULT_DAYS,
@@ -62,14 +63,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--preset",
-        choices=(
-            "tcr",
-            "tcr_tuned",
-            "baseline",
-            "tradeable",
-            "tradeable_quality",
-            "legacy",
-        ),
+        choices=PRESET_NAMES,
         default="tcr",
         help="Strategy preset (default tcr).",
     )

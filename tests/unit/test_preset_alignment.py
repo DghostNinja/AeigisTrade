@@ -44,6 +44,17 @@ def test_unknown_preset_is_rejected():
         BacktestConfig.for_preset("does-not-exist")
 
 
+def test_every_registered_preset_reaches_the_backtest_cli():
+    """A preset must not pass argparse and then die in a second mapping."""
+    from aeigis.backtest.__main__ import build_parser
+
+    parser = build_parser()
+    for name in PRESET_NAMES:
+        args = parser.parse_args(["--preset", name])
+        assert args.preset == name
+        assert isinstance(BacktestConfig.for_preset(name), BacktestConfig)
+
+
 def test_tradeable_preset_keeps_the_measured_execution_rules():
     config = BacktestConfig.for_preset("tradeable")
     assert config.smc == SMCPresets.tradeable()
@@ -55,6 +66,16 @@ def test_tradeable_preset_keeps_the_measured_execution_rules():
 def test_tradeable_quality_preset_uses_quality_entries():
     config = BacktestConfig.for_preset("tradeable_quality")
     assert config.smc == SMCPresets.tradeable_quality()
+    assert config.execution == BacktestConfig.for_preset("tradeable").execution
+
+
+def test_tcr_hours_preset_restores_the_playbook_windows():
+    config = BacktestConfig.for_preset("tradeable_tcr_hours")
+    assert config.smc == SMCPresets.tradeable_tcr_hours()
+    assert config.smc.trade_windows == ("08:00-10:00", "13:00-15:00")
+    # Every entry rule except the session window matches the tradeable preset.
+    assert config.smc.swing_lookback == SMCPresets.tradeable().swing_lookback
+    assert config.smc.displacement_threshold == SMCPresets.tradeable().displacement_threshold
     assert config.execution == BacktestConfig.for_preset("tradeable").execution
 
 

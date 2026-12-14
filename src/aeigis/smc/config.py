@@ -297,6 +297,22 @@ class SMCPresets:
         return SMCConfig(**values)
 
     @staticmethod
+    def tradeable_tcr_hours(**overrides: object) -> SMCConfig:
+        """Tradeable core restricted to the trader's own entry windows.
+
+        ``tradeable`` widened the session filter to 08:00-13:00 and 13:00-22:00
+        local to manufacture a measurable sample. Those extra hours (chiefly
+        15:00-22:00 local) are not part of the TCR model and were the losing
+        bucket in every 180 day run, so this preset keeps the same entries but
+        restores the playbook windows: 08:00-10:00 and 13:00-15:00 WAT.
+        """
+        return SMCPresets.tradeable(
+            trade_windows=TCR_TRADE_WINDOWS,
+            trade_timezone_offset_minutes=TCR_TIMEZONE_OFFSET_MINUTES,
+            **overrides,
+        )
+
+    @staticmethod
     def legacy(**overrides: object) -> SMCConfig:
         values: dict[str, object] = {
             "require_liquidity_sweep": False,

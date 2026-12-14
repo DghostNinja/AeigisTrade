@@ -25,6 +25,7 @@ PRESET_NAMES: tuple[str, ...] = (
     "baseline",
     "tradeable",
     "tradeable_quality",
+    "tradeable_tcr_hours",
     "legacy",
 )
 
@@ -239,6 +240,11 @@ class BacktestConfig(BaseModel):
             return cls.tradeable(initial_balance=initial_balance)
         if name == "tradeable_quality":
             return cls.tradeable_quality(initial_balance=initial_balance)
+        if name == "tradeable_tcr_hours":
+            return cls.tradeable(
+                initial_balance=initial_balance,
+                smc=SMCPresets.tradeable_tcr_hours(),
+            )
         if name in {"tcr_tuned", "baseline"}:
             smc = (
                 SMCPresets.tcr_tuned()

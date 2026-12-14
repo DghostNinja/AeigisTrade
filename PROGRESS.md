@@ -462,3 +462,25 @@ partial data with nothing in the report to say so.
 
 **Test results:** full suite **795 passed, 8 skipped** (new
 `tests/unit/test_data_coverage.py`).
+
+### Preset registry actually used by the backtest runner — DONE
+
+`tradeable_tcr_hours` passed argparse and then died at run time with
+"preset must be one of tcr, tcr_tuned, baseline, tradeable, tradeable_quality,
+legacy". Cause: `backtest/tcr_runner.py` carried a SECOND hand-written
+preset-to-config chain next to `BacktestConfig.for_preset`. Every other preset
+was already delegated, so only the new name fell through.
+
+- `tcr_runner.py`: all presets except `legacy` now go through
+  `BacktestConfig.for_preset`. `legacy` keeps its explicit block because it uses
+  a different risk profile and 2.5R target that predates the registry.
+- `backtest/__main__.py`: `--preset` choices now come from `PRESET_NAMES`
+  instead of a duplicated tuple.
+- New `tradeable_tcr_hours` preset: same entries and exits as `tradeable` but the
+  session filter restored to the playbook windows (08:00-10:00 and 13:00-15:00
+  WAT). `tradeable` had widened them to 08:00-13:00 and 13:00-22:00 to
+  manufacture sample size, and the extra hours are where every run bled.
+- Guard added: a test walks every `PRESET_NAMES` entry through the CLI parser and
+  through `for_preset`, so a name can no longer pass argparse and fail later.
+
+**Test results:** full suite **797 passed, 8 skipped**.
