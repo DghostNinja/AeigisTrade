@@ -71,12 +71,13 @@ from aeigis.smc.utils import closed_candles
 ZERO = Decimal("0")
 DEFAULT_INTERVAL_SECONDS = 300
 DEFAULT_DB_PATH = "data/evidence.db"
+#: Gold (XAU/USD) is deliberately absent: it lost in two independent 180 day
+#: windows and is removed from the traded set. Pass it back with ``--symbol``.
 DEFAULT_WATCHLIST = (
     "EUR/GBP",
     "GBP/USD",
     "USD/CAD",
     "BTC/USD",
-    "XAU/USD",
 )
 H4_COUNT = 240
 M15_COUNT = 400

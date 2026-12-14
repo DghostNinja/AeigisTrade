@@ -20,8 +20,11 @@ from aeigis.adapters.deriv import (
 )
 from aeigis.backtest.config import PRESET_NAMES
 
+#: Gold is deliberately absent. It lost in two independent 180 day windows
+#: (PF 0.59 and 0.70, the only instrument negative in both), so it is not part of
+#: the traded set. Add ``frxXAUUSD`` back explicitly with ``--symbol`` to test it.
 DEFAULT_WATCHLIST = (
-    "frxEURGBP,frxGBPUSD,frxUSDCAD,cryBTCUSD,frxXAUUSD"
+    "frxEURGBP,frxGBPUSD,frxUSDCAD,cryBTCUSD"
 )
 DEFAULT_DASHBOARD_BASE = "http://127.0.0.1:8787"
 DEFAULT_STATE_DIR = "data/analyst_state"

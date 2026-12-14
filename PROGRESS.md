@@ -419,3 +419,20 @@ they are sequential re-entries after the previous trade closed, not stacked risk
 One month is not evidence of an edge: the 180 day run was flat before these
 fixes, so the 180 day confirmation is re-running at `--step 4` to see whether the
 flattening holds over six months or was one lucky month.
+
+### Gold removed from the traded set — DONE
+
+`frxXAUUSD` is out of the default watchlist for the analyst, the evidence recorder
+and the backtest runner (`TCR_SYMBOLS`). It is the only instrument that lost in
+both independent 180 day windows: PF 0.59 (-1,559) before the entry guards and
+0.70 (-724) after them. Every other instrument was positive in the later window.
+
+Kept the New York session. Its PF is 0.64, but the user's own entry rule (1 to 3
+PM WAT) maps to 12 to 14 UTC, which sits inside that bucket, so deleting the
+session would delete hours he actually trades. A tighter session window is the
+correct fix there and is a separate test.
+
+Gold can still be tested explicitly with `--symbol frxXAUUSD`; it is excluded by
+default, not removed from the code.
+
+**Test results:** full suite **791 passed, 8 skipped**.

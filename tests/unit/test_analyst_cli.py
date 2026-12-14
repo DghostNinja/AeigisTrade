@@ -30,7 +30,7 @@ def test_cli_parses_interval_and_comma_symbols() -> None:
 
 def test_default_watchlist_has_display_names() -> None:
     items = parse_watchlist(None)
-    assert len(items) == 5
+    assert len(items) == 4
     assert tuple(item.symbol for item in items) == tuple(
         DEFAULT_WATCHLIST.split(",")
     )
@@ -38,8 +38,9 @@ def test_default_watchlist_has_display_names() -> None:
     assert mapping["frxEURGBP"] == "EUR/GBP"
     assert mapping["frxGBPUSD"] == "GBP/USD"
     assert mapping["frxUSDCAD"] == "USD/CAD"
-    assert mapping["frxXAUUSD"] == "XAU/USD"
     assert mapping["cryBTCUSD"] == "BTC/USD"
+    # Gold is excluded from the traded set; it lost two independent 180 day runs.
+    assert "frxXAUUSD" not in mapping
 
 
 def test_watchlist_accepts_explicit_display_names() -> None:
@@ -79,4 +80,5 @@ def test_config_has_safe_defaults() -> None:
     assert config.alert_interval == 300
     assert config.dashboard_base == "http://127.0.0.1:8787"
     assert config.telegram_configured is False
-    assert len(config.watchlist) == 5
+    assert len(config.watchlist) == 4
+    assert "frxXAUUSD" not in config.symbols()

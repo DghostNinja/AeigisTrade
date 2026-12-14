@@ -69,7 +69,7 @@ DERIV_DEMO=true
 TELEGRAM_BOT_TOKEN=         # for phone alerts
 TELEGRAM_CHAT_ID=
 
-AEIGIS_WATCHLIST=frxEURGBP,frxGBPUSD,frxUSDCAD,frxXAUUSD,cryBTCUSD
+AEIGIS_WATCHLIST=frxEURGBP,frxGBPUSD,frxUSDCAD,cryBTCUSD
 AEIGIS_RISK_PCT=1.5
 AEIGIS_ACCOUNT_BALANCE=10000
 AEIGIS_ALERT_INTERVAL=300
@@ -161,7 +161,7 @@ Deterministic SMC, risk rejection and sizing, backtest fills and metrics, eviden
 
 - `DERIV_API_TOKEN`, `DERIV_APP_ID`, `DERIV_DEMO`: Deriv market data.
 - `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`: phone alerts.
-- `AEIGIS_WATCHLIST`: comma list of Deriv symbols, optional `id=Display` names.
+- `AEIGIS_WATCHLIST`: comma list of Deriv symbols, optional `id=Display` names. Gold (`frxXAUUSD`) is not in the default set: it lost on two independent 180 day windows (PF 0.59 and 0.70), so it is excluded until it earns a place back.
 - `AEIGIS_RISK_PCT`, `AEIGIS_ACCOUNT_BALANCE`, `AEIGIS_ALERT_INTERVAL`.
 - `AEIGIS_SMC_PRESET`: strategy preset used by the live analyst (default `tradeable`). One preset name maps to one full config through `BacktestConfig.for_preset`, so alerts, evidence and backtests cannot drift apart. `AEIGIS_REWARD_MULTIPLE` unset means "use the preset's target"; set it to override.
 - `AEIGIS_EVIDENCE_DB`: path to the evidence database (default `data/evidence.db`).

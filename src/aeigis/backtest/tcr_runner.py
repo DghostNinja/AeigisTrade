@@ -31,7 +31,6 @@ TCR_SYMBOLS: tuple[str, ...] = (
     "frxGBPUSD",
     "frxUSDCAD",
     "cryBTCUSD",
-    "frxXAUUSD",
 )
 
 DEFAULT_DAYS = 21
