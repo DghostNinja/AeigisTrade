@@ -518,3 +518,29 @@ recorder (env `AEIGIS_SMC_PRESET` still overrides, `tradeable` restores the wide
 window). Loops restarted on it.
 
 **Test results:** full suite **796 passed, 9 skipped**.
+
+### `aeigis explain`: why a setup was or was not taken — DONE
+
+The trader reported setups he would have taken that produced no alert. Answering
+that from memory is guesswork, so there is now a tool that replays the exact
+production pipeline at one moment and prints every gate in order:
+
+```
+python -m aeigis.explain --symbol frxGBPUSD --at "2026-12-11 13:30"
+```
+
+- Times are playbook local time (WAT by default, `--offset-minutes` to change).
+- Fetches H4/M15/M5 history ending at that moment, then runs `analyze` with the
+  live preset, so nothing is approximated.
+- Prints: entry window pass/fail with the reason, H4 bias and its notes, M15
+  structure counts (BOS/CHoCH, last event), order blocks and open FVGs, the setup
+  candidate with every documented gate, then the M5 confirmation flags, then one
+  verdict line distinguishing four cases: outside the windows, no setup, setup
+  rejected, or confirmed but blocked downstream (risk, news, market hours,
+  delivery).
+- First real run (GBP/USD, 2026-12-11 13:30 WAT): window PASS, H4 bias BEARISH
+  with price in discount, M15 ranging, 61 BOS and 40 CHoCH events, 42 order
+  blocks, no aligned setup built. That is the "no setup" verdict, and it is
+  visible without guessing.
+
+**Test results:** 5 new tests for time parsing and symbol handling.
