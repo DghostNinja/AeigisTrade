@@ -76,7 +76,11 @@ def fetch_tcr_dataset(
         # A truncated fetch used to shrink the sample silently: one instrument
         # dropped out and every other trade count changed, with nothing in the
         # report to say so. Research runs must be complete or fail.
-        min_coverage=0.9,
+        # 0.6, not 0.9: forex pairs only trade about 132 of 185 calendar days, so
+        # their H4/M15/M5 history is legitimately around 71 percent of the raw
+        # span. A symbol that actually dropped out lands near zero, which still
+        # fails loudly.
+        min_coverage=0.6,
     )
 
 

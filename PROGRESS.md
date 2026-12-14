@@ -439,7 +439,7 @@ default, not removed from the code.
 
 ### Fail-open data fetch fixed — DONE
 
-The 180 day no-Gold run produced a report with `frxGBPUSD` missing entirely
+A 180 day no-Gold run produced a report with `frxGBPUSD` missing entirely
 (0 trades) and every other symbol's trade count roughly halved. That cannot be
 caused by removing Gold: `config_hash` was identical. Cause: `_fetch_history`
 pages backwards and stops on the first empty page or `DataUnavailableError`, so
@@ -450,9 +450,12 @@ partial data with nothing in the report to say so.
   `fetch_symbol_data` and `fetch_dataset` accept `min_coverage`; above zero a
   short series raises `DataUnavailableError` naming the symbol, timeframe and
   counts.
-- `backtest/tcr_runner.py`: research runs pass `min_coverage=0.9`, so an
-  incomplete fetch aborts the run instead of shrinking the sample. Live loops
-  keep the lenient default (a transient must not kill the recorder).
+- `backtest/tcr_runner.py`: research runs pass `min_coverage=0.6`. The first
+  attempt used 0.9 and correctly aborted, but on a false positive: forex pairs
+  only trade about 132 of 185 calendar days, so a healthy EURGBP H4 series is
+  875 of 1230 bars (71 percent). A symbol that really dropped out lands near
+  zero, so 0.6 catches the failure and allows market closures. Live loops keep
+  the lenient default (a transient must not kill the recorder).
 - Verified the data path is healthy for the symbol that vanished: a 60 day
   GBPUSD-only replay produced 14 trades (PF 0.72, -244.95), so that report was a
   data artifact, not a strategy result.
