@@ -564,3 +564,30 @@ second checkout of THIS repository on the merged branch
 only unique file was `preview.html`, a rendered dashboard snapshot that can be
 regenerated at any time. The worktree was removed and pruned; nothing tracked was
 lost.
+
+### Account-size awareness: `aeigis lots` — DONE
+
+A demo account funded with 500 USD made the missing step obvious. Aeigis sizes in
+its own volume units (Deriv contract units), which are NOT broker lots, so copying
+its "size" into an Exness order would be wrong by orders of magnitude.
+
+`python -m aeigis.lots --symbol GBP/USD --entry 1.30000 --sl 1.29800 --equity 500`
+returns the lot size that risks exactly the configured percentage, rounded DOWN to
+0.01, plus the actual risk in dollars. It handles quote-to-USD conversion (tries
+`CAD/USD`, falls back to the inverse of `USD/CAD`) and refuses to size up: if the
+broker minimum lot already risks more than the budget it prints the maximum stop
+the account can carry instead.
+
+Real numbers at 500 USD and 1.5 percent (7.50 USD per trade):
+- GBP/USD, 20 pip stop: 0.03 lots, 6.00 USD risk
+- USD/CAD, 25 pip stop: 0.04 lots, 6.94 USD risk
+- EUR/GBP, 15 pip stop: 0.03 lots, 5.80 USD risk
+- XAU/USD, 24.00 stop: NOT executable, 0.01 lots alone risks 24.00 USD
+- BTC/USD, 1500.00 stop: NOT executable, 0.01 lots risks 15.00 USD
+
+So at this account size gold and bitcoin are only tradeable with stops narrower
+than 3.13 and 750.00 price units respectively.
+
+`.env` now carries `AEIGIS_ACCOUNT_BALANCE=500` and `AEIGIS_RISK_PCT=1.5` so alerts
+size for the demo account. Five new tests pin the sizing, the round-down rule and
+the minimum-lot refusal.
