@@ -203,6 +203,8 @@ def _fetch_history(
 
     collected: dict[datetime, object] = {}
     end: Optional[datetime] = None
+    page_attempts = 4
+    failures = 0
     for _ in range(max_pages):
         try:
             page = adapter.get_candles(
@@ -212,8 +214,17 @@ def _fetch_history(
                 end=end,
                 include_forming=False,
             )
+            failures = 0
         except DataUnavailableError:
-            break
+            # One transient venue error must not silently truncate the series:
+            # retry the same page, and only give up after several failures in a
+            # row. The coverage guard below then decides whether the short result
+            # is acceptable.
+            failures += 1
+            if failures >= page_attempts:
+                break
+            time.sleep(0.4 * failures)
+            continue
         if not page:
             break
         cleaned = _clean_series(page, timeframe)

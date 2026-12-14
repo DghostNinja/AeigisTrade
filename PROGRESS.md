@@ -591,3 +591,19 @@ than 3.13 and 750.00 price units respectively.
 `.env` now carries `AEIGIS_ACCOUNT_BALANCE=500` and `AEIGIS_RISK_PCT=1.5` so alerts
 size for the demo account. Five new tests pin the sizing, the round-down rule and
 the minimum-lot refusal.
+
+### Paging retries on transient venue errors — DONE
+
+The 500 USD 30 day replay aborted with
+`cryBTCUSD M5: only 5590 of 10680 closed candles available`. A direct probe showed
+paging itself is fine (page 2 walked back correctly with zero overlap), so the run
+had lost pages to a transient venue error: `_fetch_history` used to `break` on the
+first `DataUnavailableError`, which silently shortens the series.
+
+- `forward/live.py`: a failed page is now retried up to 4 times in a row with a
+  short backoff before giving up. A single hiccup no longer truncates the fetch,
+  and a genuine failure still hits the coverage guard instead of producing a
+  report on partial data.
+- Combined with the earlier guard, the two failure modes are now separated:
+  transient (retried, then fails loudly) and impossible (insufficient venue
+  history, fails loudly with the counts).
