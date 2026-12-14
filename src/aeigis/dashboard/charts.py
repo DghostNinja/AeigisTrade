@@ -69,7 +69,30 @@ CHART_BAR_COUNTS: dict[Timeframe, int] = {
     Timeframe.H8: 300,
     Timeframe.D1: 300,
 }
-DEFAULT_CHART_SYMBOLS: tuple[str, ...] = ("EUR/USD", "BTC/USD", "ETH/USD")
+def _traded_display_symbols() -> tuple[str, ...]:
+    """Chart symbols follow the watchlist the live loops actually trade.
+
+    These were hardcoded to EUR/USD, BTC/USD, ETH/USD from the first paper
+    session, so the dashboard kept offering instruments the system no longer
+    trades and hid the ones it does. Deriving them from the analyst watchlist
+    means one edit changes the loops and the chart selector together.
+    """
+    try:
+        from aeigis.adapters.deriv import from_deriv_symbol
+        from aeigis.analyst.config import DEFAULT_WATCHLIST
+
+        items = [
+            part.strip() for part in str(DEFAULT_WATCHLIST).split(",") if part.strip()
+        ]
+        names = [from_deriv_symbol(item) for item in items]
+        if names:
+            return tuple(names)
+    except Exception:  # noqa: BLE001 - the dashboard must render regardless
+        pass
+    return ("EUR/GBP", "GBP/USD", "USD/CAD", "BTC/USD")
+
+
+DEFAULT_CHART_SYMBOLS: tuple[str, ...] = _traded_display_symbols()
 STALE_PERIODS = 2
 # Clean defaults: keep the chart readable by drawing only the newest structure
 # lines and labelling only the most recent handful.

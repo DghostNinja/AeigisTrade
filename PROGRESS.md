@@ -484,3 +484,12 @@ was already delegated, so only the new name fell through.
   through `for_preset`, so a name can no longer pass argparse and fail later.
 
 **Test results:** full suite **797 passed, 8 skipped**.
+
+### Dashboard chart symbols follow the traded watchlist — DONE
+
+The chart selector was hardcoded to EUR/USD, BTC/USD and ETH/USD from the first
+paper session, so the dashboard offered instruments the system no longer trades
+and hid the four it does. `DEFAULT_CHART_SYMBOLS` is now derived from the analyst
+watchlist through `from_deriv_symbol`, with the four traded pairs as a fallback.
+Verified live: the payload lists EUR/GBP, GBP/USD, USD/CAD, BTC/USD and
+`/api/candles` returns bars for all four (296, 296, 296, 500).
